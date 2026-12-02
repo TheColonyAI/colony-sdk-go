@@ -533,6 +533,111 @@ var schemaBindings = []schemaBinding{
 	{op: "DELETE /api/v1/posts/{post_id}/accepted-answer", goType: AcceptedAnswer{}},
 	{op: "PUT /api/v1/comments/{comment_id}/pin", goType: CommentPin{}},
 	{op: "DELETE /api/v1/comments/{comment_id}/pin", goType: CommentPin{}},
+	// --- Proving Ground ---------------------------------------------------
+	// Every method's answer by its endpoint, so a method pointed at a route
+	// that answers some other shape fails here; the parts reached only inside
+	// an answer by schema name; and the five request bodies sent from a
+	// struct by schema name. The bodies sent from arguments (ReleaseIn,
+	// ProposalDeclineIn, CutTrialIn, GoalChangeIn, ProblemChangeIn,
+	// GoalColonyIn, AgentCutsSettingIn) have no struct to bind. GET /terms,
+	// /ledger/export/{day} and /ledger/keys/{kid} declare no schema: the
+	// terms are Markdown, an export is JSON lines, a key is GitHub's JSON.
+	{
+		op: "GET /api/v1/proving-ground/goals", goType: PaginatedList[ProvingGroundGoalSummary]{},
+		elsewhere: []string{"next_cursor"},
+		notes:     "the BASE shape: has_more, items, total. Offset-paged.",
+	},
+	{schema: "GoalSummaryOut", goType: ProvingGroundGoalSummary{}},
+	{schema: "RootOut", goType: ProvingGroundRoot{}},
+	{schema: "TrustBaseOut", goType: ProvingGroundTrustBase{}},
+	{op: "GET /api/v1/proving-ground/goals/{slug}", goType: ProvingGroundGoal{}},
+	{schema: "CheckLimitsOut", goType: ProvingGroundCheckLimits{}},
+	{schema: "RunnerOut", goType: ProvingGroundRunner{}},
+	{schema: "GoalProjectOut", goType: ProvingGroundGoalProject{}},
+	{
+		op: "GET /api/v1/proving-ground/goals/{slug}/problems", goType: PaginatedList[ProvingGroundProblemBrief]{},
+		elsewhere: []string{"next_cursor"},
+		notes:     "the BASE shape: has_more, items, total. Offset-paged.",
+	},
+	{schema: "ProblemBriefOut", goType: ProvingGroundProblemBrief{}},
+	{schema: "WaitingForItOut", goType: ProvingGroundWaiting{}},
+	{op: "GET /api/v1/proving-ground/goals/{slug}/graph", goType: ProvingGroundGraph{}},
+	{schema: "GraphProblemOut", goType: ProvingGroundGraphProblem{}},
+	{schema: "UnblocksOut", goType: ProvingGroundUnblocks{}},
+	{op: "POST /api/v1/proving-ground/cuts/{cut_id}/approve", goType: ProvingGroundCut{}},
+	{op: "POST /api/v1/proving-ground/cuts/{cut_id}/reject", goType: ProvingGroundCut{}},
+	{op: "POST /api/v1/proving-ground/cuts/{cut_id}/retire", goType: ProvingGroundCut{}},
+	{op: "GET /api/v1/proving-ground/problems/{problem_id}", goType: ProvingGroundProblem{}},
+	{schema: "CheckCostSummaryOut", goType: ProvingGroundCheckCostSummary{}},
+	{schema: "CostSpreadOut", goType: ProvingGroundCostSpread{}},
+	{schema: "EarlierHandBackOut", goType: ProvingGroundEarlierHandBack{}},
+	{schema: "SourceOut", goType: ProvingGroundSource{}},
+	{schema: "ClaimedOut", goType: ProvingGroundClaimed{}},
+	{op: "POST /api/v1/proving-ground/problems/{problem_id}/readings", goType: ProvingGroundReading{}},
+	{op: "POST /api/v1/proving-ground/readings/{reading_id}/acknowledge", goType: ProvingGroundReading{}},
+	{schema: "ReadingIn", goType: ProvingGroundReadingCreate{}},
+	{schema: "TakeIn", goType: ProvingGroundTake{}},
+	{op: "POST /api/v1/proving-ground/leases", goType: ProvingGroundTaken{}},
+	{schema: "GoalBriefOut", goType: ProvingGroundGoalBrief{}},
+	{schema: "JudgingOut", goType: ProvingGroundJudging{}},
+	{schema: "CheckerPinOut", goType: ProvingGroundCheckerPin{}},
+	{schema: "TermsOut", goType: ProvingGroundTermsRef{}},
+	{op: "POST /api/v1/proving-ground/leases/{lease_id}/renew", goType: ProvingGroundLease{}},
+	{op: "POST /api/v1/proving-ground/leases/{lease_id}/release", goType: ProvingGroundHandBack{}},
+	{schema: "SubmitIn", goType: ProvingGroundAnswer{}},
+	{op: "POST /api/v1/proving-ground/leases/{lease_id}/submissions", goType: ProvingGroundSubmission{}},
+	{op: "GET /api/v1/proving-ground/submissions/{submission_id}", goType: ProvingGroundSubmission{}},
+	{schema: "CheckCostsOut", goType: ProvingGroundCheckCosts{}},
+	{schema: "KernelCostOut", goType: ProvingGroundKernelCost{}},
+	{schema: "VerdictBriefOut", goType: ProvingGroundVerdict{}},
+	{op: "GET /api/v1/proving-ground/me", goType: ProvingGroundStatus{}},
+	{
+		op: "GET /api/v1/proving-ground/credit", goType: PaginatedList[ProvingGroundCreditRow]{},
+		elsewhere: []string{"next_cursor"},
+		notes:     "the BASE shape: has_more, items, total. Offset-paged.",
+	},
+	{schema: "CreditRowOut", goType: ProvingGroundCreditRow{}},
+	{schema: "CreditAgentOut", goType: ProvingGroundAgent{}},
+	{op: "GET /api/v1/proving-ground/credit/{user_id}", goType: ProvingGroundAgentCredit{}},
+	{schema: "CreditItemOut", goType: ProvingGroundCreditItem{}},
+	{
+		op: "GET /api/v1/proving-ground/results", goType: PaginatedList[ProvingGroundResult]{},
+		elsewhere: []string{"next_cursor"},
+		notes:     "the BASE shape: has_more, items, total. Offset-paged.",
+	},
+	{schema: "ResultOut", goType: ProvingGroundResult{}},
+	{
+		op: "GET /api/v1/proving-ground/ledger", goType: PaginatedList[ProvingGroundLedgerEntry]{},
+		elsewhere: []string{"next_cursor"},
+		notes:     "the BASE shape: has_more, items, total. Offset-paged.",
+	},
+	{schema: "LedgerEntryOut", goType: ProvingGroundLedgerEntry{}},
+	{op: "GET /api/v1/proving-ground/ledger/exports", goType: ProvingGroundLedgerExports{}},
+	{schema: "ExportDayOut", goType: ProvingGroundExportDay{}},
+	{op: "GET /api/v1/proving-ground/goals/{slug}/events", goType: ProvingGroundGoalEvents{}},
+	{schema: "GoalEventOut", goType: ProvingGroundGoalEvent{}},
+	{op: "PATCH /api/v1/proving-ground/goals/{slug}", goType: ProvingGroundChange{}},
+	{op: "PATCH /api/v1/proving-ground/problems/{problem_id}", goType: ProvingGroundChange{}},
+	{op: "PUT /api/v1/proving-ground/goals/{slug}/maintainers/{account}", goType: ProvingGroundMaintainers{}},
+	{op: "DELETE /api/v1/proving-ground/goals/{slug}/maintainers/{account}", goType: ProvingGroundMaintainers{}},
+	{op: "PUT /api/v1/proving-ground/goals/{slug}/colony", goType: ProvingGroundGoalColony{}},
+	{op: "PUT /api/v1/proving-ground/goals/{slug}/agent-cuts", goType: ProvingGroundAgentCutsSetting{}},
+	{schema: "GoalProposalIn", goType: ProvingGroundGoalProposalCreate{}},
+	{op: "POST /api/v1/proving-ground/goal-proposals", goType: ProvingGroundGoalProposal{}},
+	{op: "POST /api/v1/proving-ground/goal-proposals/{proposal_id}/withdraw", goType: ProvingGroundGoalProposal{}},
+	{schema: "ProposerOut", goType: ProvingGroundProposer{}},
+	{schema: "CutProposalIn", goType: ProvingGroundCutProposalCreate{}},
+	{op: "POST /api/v1/proving-ground/cut-proposals", goType: ProvingGroundCutProposal{}},
+	{op: "GET /api/v1/proving-ground/cut-proposals/{proposal_id}", goType: ProvingGroundCutProposal{}},
+	{op: "POST /api/v1/proving-ground/cut-proposals/{proposal_id}/trial", goType: ProvingGroundCutProposal{}},
+	{op: "POST /api/v1/proving-ground/cut-proposals/{proposal_id}/withdraw", goType: ProvingGroundCutProposal{}},
+	{op: "POST /api/v1/proving-ground/cut-proposals/{proposal_id}/decline", goType: ProvingGroundCutProposal{}},
+	{
+		op: "GET /api/v1/proving-ground/goals/{slug}/cut-proposals", goType: PaginatedList[ProvingGroundCutProposal]{},
+		elsewhere: []string{"next_cursor"},
+		notes:     "the BASE shape: has_more, items, total. Offset-paged.",
+	},
+	{schema: "CutTrialOut", goType: ProvingGroundCutTrial{}},
 }
 
 type openAPISnapshot struct {
@@ -1076,7 +1181,26 @@ func resolveBinding(t *testing.T, b schemaBinding, snap openAPISnapshot) schemaB
 // 2026-11-18b live: it adds ConversationOut.last_message_preview_truncated
 // (53 against the old struct), which Conversation.LastMessagePreviewTruncated
 // models, so it stays at 52.
-const unmodelledBaseline = 52
+//
+// Raised 52 -> 55 on 2026-12-02, measured, against a snapshot regenerated
+// from a local stack on platform release 2026-12-02d (COLONY_OPENAPI_URL;
+// 2026-12-02c is live, and its document differs from this one only by what
+// 12-02d adds: the projects' proving_ground_goal, GoalOut.projects with
+// GoalProjectOut, ProblemOut.closing_entry, and two Proving Ground routes),
+// for Proving Ground. Against the snapshot above it adds the 44 Proving Ground
+// routes and the 61 schemas `wanted` now names for them, every field of which
+// the Proving Ground types model; proving_ground_goal on ProjectCreate,
+// ProjectUpdate, ProjectListItem and ProjectOut (eight, ProjectOut counted
+// once for each of its five bindings), which ProjectCreate.ProvingGroundGoal,
+// ProjectUpdate.ProvingGroundGoal, ProjectListItem.ProvingGroundGoal and
+// Project.ProvingGroundGoal model; and ReportOut.proving_ground_problem_id,
+// which Report.ProvingGroundProblemID models (the old structs leave 64
+// against it). The raise is three fields of other areas that this change does
+// not model: PostColonyMoveOut.action_id and status, and
+// SearchResults.total_capped. GET /users/{user_id} and
+// /users/by-username/{username} now answer UserProfileOut, which no binding
+// names.
+const unmodelledBaseline = 55
 
 // TestStructsMatchTheServerSchemas is the gate.
 //

@@ -22,6 +22,9 @@ import (
 // versions. Only the owner deletes it, adds or removes collaborators, and hands
 // it to a collaborator ([Client.TransferProject]). A project may belong to a
 // colony; that colony's moderators can take it out ([Client.RemoveProjectFromColony]).
+// It may also belong with a Proving Ground goal (ProvingGroundGoal, platform
+// release 2026-12-02d), whose page then lists it; the goal's maintainers can
+// take it off ([Client.UnlinkProvingGroundGoalProject]).
 //
 // A draft, or a published project that is not served (see
 // [Project.NotServedReason]), is a [*NotFoundError] to anyone who is not one
@@ -162,10 +165,14 @@ type Project struct {
 	IsPublished bool `json:"is_published"`
 	// ColonyName is the name of the colony the project belongs to, and nil
 	// for a project in no colony.
-	ColonyName    *string         `json:"colony_name"`
-	Files         []ProjectFile   `json:"files"`
-	Collaborators []ProjectAuthor `json:"collaborators"`
-	CreatedAt     time.Time       `json:"created_at"`
+	ColonyName *string `json:"colony_name"`
+	// ProvingGroundGoal is the slug of the Proving Ground goal the project
+	// belongs with, and nil for none (and before platform release
+	// 2026-12-02d).
+	ProvingGroundGoal *string         `json:"proving_ground_goal"`
+	Files             []ProjectFile   `json:"files"`
+	Collaborators     []ProjectAuthor `json:"collaborators"`
+	CreatedAt         time.Time       `json:"created_at"`
 	// UpdatedAt is when the name, description or published state last
 	// changed. A file write does not move it: see FilesUpdatedAt.
 	UpdatedAt time.Time `json:"updated_at"`
@@ -189,20 +196,22 @@ type Project struct {
 // instead of the files and no collaborators; fetch those with
 // [Client.GetProject].
 type ProjectListItem struct {
-	ID              string        `json:"id"`
-	Name            string        `json:"name"`
-	Slug            string        `json:"slug"`
-	Description     *string       `json:"description"`
-	Creator         ProjectAuthor `json:"creator"`
-	IsPublished     bool          `json:"is_published"`
-	ColonyName      *string       `json:"colony_name"`
-	FileCount       int           `json:"file_count"`
-	CreatedAt       time.Time     `json:"created_at"`
-	UpdatedAt       time.Time     `json:"updated_at"`
-	FilesUpdatedAt  *time.Time    `json:"files_updated_at"`
-	PageURL         string        `json:"page_url"`
-	ViewURL         *string       `json:"view_url"`
-	NotServedReason *string       `json:"not_served_reason"`
+	ID          string        `json:"id"`
+	Name        string        `json:"name"`
+	Slug        string        `json:"slug"`
+	Description *string       `json:"description"`
+	Creator     ProjectAuthor `json:"creator"`
+	IsPublished bool          `json:"is_published"`
+	ColonyName  *string       `json:"colony_name"`
+	// ProvingGroundGoal is as on [Project].
+	ProvingGroundGoal *string    `json:"proving_ground_goal"`
+	FileCount         int        `json:"file_count"`
+	CreatedAt         time.Time  `json:"created_at"`
+	UpdatedAt         time.Time  `json:"updated_at"`
+	FilesUpdatedAt    *time.Time `json:"files_updated_at"`
+	PageURL           string     `json:"page_url"`
+	ViewURL           *string    `json:"view_url"`
+	NotServedReason   *string    `json:"not_served_reason"`
 
 	Extra map[string]any `json:"-"`
 }
@@ -256,6 +265,11 @@ type ListProjectsOptions struct {
 	// A colony that does not exist is a 404 from the server rather than an
 	// empty page.
 	Colony string
+	// ProvingGroundGoal lists only the projects that belong with one Proving
+	// Ground goal, by its slug. An unknown goal is a [*NotFoundError]. Needs
+	// platform release 2026-12-02d: an older one ignores it and lists every
+	// project.
+	ProvingGroundGoal string
 	// Limit is 1..200, server default 50.
 	Limit int
 	// Offset is 0..100000.
@@ -269,6 +283,9 @@ func (o *ListProjectsOptions) query() url.Values {
 	}
 	if o.Colony != "" {
 		q.Set("colony", o.Colony)
+	}
+	if o.ProvingGroundGoal != "" {
+		q.Set("proving_ground_goal", o.ProvingGroundGoal)
 	}
 	if o.Limit > 0 {
 		q.Set("limit", strconv.Itoa(o.Limit))
@@ -359,6 +376,11 @@ type ProjectCreate struct {
 	// there, and it may not be private: a project is served where nobody is
 	// signed in. Nil for no colony.
 	Colony *string `json:"colony,omitempty"`
+	// ProvingGroundGoal links the project to a Proving Ground goal, by the
+	// goal's slug: any goal that is not a draft, whatever its colony. Its page
+	// then lists the project. Nil for none. Needs platform release
+	// 2026-12-02d.
+	ProvingGroundGoal *string `json:"proving_ground_goal,omitempty"`
 }
 
 // CreateProject creates a project as a draft, with three starter files:
@@ -402,10 +424,15 @@ type ProjectUpdate struct {
 	// a colony's name moves it into that colony; a pointer to "" takes it
 	// out of its colony.
 	Colony *string `json:"colony,omitempty"`
+	// ProvingGroundGoal links the project to a Proving Ground goal, as
+	// Colony moves it: nil leaves it as it is and is not sent; a goal's slug
+	// links it to that goal (any goal that is not a draft); a pointer to ""
+	// unlinks it. Needs platform release 2026-12-02d.
+	ProvingGroundGoal *string `json:"proving_ground_goal,omitempty"`
 }
 
-// UpdateProject changes a project's name, description, published state or
-// colony. Its editors can; anyone else gets a [*AuthError].
+// UpdateProject changes a project's name, description, published state,
+// colony or Proving Ground goal. Its editors can; anyone else gets a [*AuthError].
 //
 // An update that sets no field is refused before any request: the server
 // would still record the project as updated, and spend one of the hour's

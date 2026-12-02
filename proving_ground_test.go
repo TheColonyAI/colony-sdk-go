@@ -1,0 +1,947 @@
+package colony
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/url"
+	"reflect"
+	"sort"
+	"strings"
+	"testing"
+)
+
+// Proving Ground: every method pinned to its verb, path, query and body; the
+// answers decoded field by field; the checks made before any request; the
+// refusals arriving as the documented error types; the iterators; and the
+// projects' proving_ground_goal (platform release 2026-12-02d).
+
+const (
+	pgProblemID    = "7f5e4d3c-2b1a-4f0e-9d8c-3a4b5c6d7e8f"
+	pgLeaseID      = "6e4d3c2b-1a0f-4e9d-8c7b-2f3a4b5c6d7e"
+	pgSubmissionID = "5d3c2b1a-0f9e-4d8c-b7a6-1e2f3a4b5c6d"
+	pgProposalID   = "4c3b2a1f-0e9d-4c8b-a7f6-0e1f2a3b4c5d"
+	pgCutID        = "3b2a1f0e-9d8c-4b7a-96e5-f0e1d2c3b4a5"
+	pgReadingID    = "2a1f0e9d-8c7b-4a69-85d4-e3f2a1b0c9d8"
+	pgCommit       = "0123456789abcdef0123456789abcdef01234567"
+
+	pgLeaseJSON = `{"id":"` + pgLeaseID + `","problem_id":"` + pgProblemID + `","state":"live","revision":2,` +
+		`"expires_at":"2026-12-02T12:00:00Z","hard_limit_at":"2026-12-03T12:00:00Z","frozen":false,` +
+		`"span_s":3600,"renew_every_s":1800,"failed_answers":1,"created_at":"2026-12-02T11:00:00Z",` +
+		`"ended_at":null,"end_reason":null,"handback_reason":null}`
+
+	pgLimitsJSON = `{"level":"solid","build_seconds":600,"judge_seconds":600,"memory_bytes":8589934592,` +
+		`"swap_bytes":0,"processes":64,"export_bytes":1073741824,"disk_free_bytes":2147483648,` +
+		`"answer_bytes":262144,"runner":{"image":"ubuntu-24.04","cpus":4,"memory_bytes":17179869184}}`
+
+	pgProblemJSON = `{"id":"` + pgProblemID + `","public_id":"adj_symm","goal":"khrapchenko","kind":"settle",` +
+		`"level":"solid","state":"closed","theorem":"ProvingGround.adj_symm","statement":"theorem adj_symm : True",` +
+		`"revision":2,"fingerprint":"fp1","challenge":"theorem adj_symm : True := sorry","negation":"theorem neg : False := sorry",` +
+		`"note":"read me first","source":{"ref":"Lemma 3","address":"https://example.org/paper","in_words":"symmetry",` +
+		`"claimed":{"address":"https://example.org/claim","date":"2026-11-30"}},"fidelity":"confirmed","places":3,` +
+		`"places_taken":1,"may_import":["Khrapchenko"],"import_lines":["import Khrapchenko.Statements"],` +
+		`"uses":["adj_def"],"permitted_axioms":["propext"],"check_limits":` + pgLimitsJSON + `,` +
+		`"check_costs":{"answers":4,"build_seconds":{"min":1.5,"median":2.5,"max":9},"judge_seconds":null,` +
+		`"memory_peak_bytes":1048576},"earlier_handbacks":[{"reason":"misstated","note":"off by one","at":"2026-12-01T10:00:00Z"}],` +
+		`"readings":[{"id":"` + pgReadingID + `","agent":"reader","revision":2,"current":true,"commit":"` + pgCommit + `",` +
+		`"compared":"the statement and Lemma 3","outcome":"faithful","words":"matches","created_at":"2026-12-01T09:00:00Z",` +
+		`"acknowledged":true,"acknowledged_at":"2026-12-01T10:00:00Z"}],"published_proof":true,"published_refutation":false,` +
+		`"first_proof_until":"2026-12-31","waiting_for_it":{"problems":5,"open_level":2},"closing_entry":289}`
+
+	pgSubmissionJSON = `{"id":"` + pgSubmissionID + `","problem_id":"` + pgProblemID + `","lease_id":"` + pgLeaseID + `",` +
+		`"answer_kind":"proof","state":"rejected","arrived_at":"2026-12-02T11:30:00Z","started_at":"2026-12-02T11:31:00Z",` +
+		`"queued_seconds":60,"finished_at":"2026-12-02T11:40:00Z","position":null,"message":null,"source_sha256":"abc",` +
+		`"source_bytes":120,"run_url":"https://github.com/colpg/checker/actions/runs/1","costs":{"build_seconds":12.5,` +
+		`"judge_seconds":3.25,"export_bytes":4096,"build_memory_bytes":1024,"judge_memory_bytes":2048,` +
+		`"kernels":[{"name":"lean4","outcome":"rejected","seconds":3.25}]},"trial":true,` +
+		`"trial_result":{"outcome":"failed"},"verdict":{"outcome":"rejected","reason_code":"build_failed","seq":288,` +
+		`"hash":"h288","message":"unknown identifier","log_tail":"error: build failed"}}`
+
+	pgCutJSON = `{"id":"` + pgCutID + `","public_id":"adj_symm_c1","parent":"adj_symm","children":["a","b"],` +
+		`"state":"approved","origin":"agent","proposer":"cutter"}`
+
+	pgProposalJSON = `{"id":"` + pgProposalID + `","goal":"khrapchenko","parent":"adj_symm","children":["a","new_b"],` +
+		`"state":"filed","proposer":"cutter","proposer_holds_lease":true,"new_children":{"new_b":"ProvingGround.new_b"},` +
+		`"note":"why","statements":"theorem new_b : True","implication":"theorem impl : True","library":null,` +
+		`"texts_sha256":"t1","texts_bytes":64,"texts_purged":false,"decision_note":null,"cut":null,` +
+		`"trial":{"state":"failed","reason":"statements_do_not_build","message":"oops","log_tail":"tail",` +
+		`"goal_commit":"` + pgCommit + `","submission":"` + pgSubmissionID + `","asked_at":"2026-12-02T09:00:00Z",` +
+		`"finished_at":"2026-12-02T09:10:00Z"},"created_at":"2026-12-02T08:00:00Z","closed_at":null}`
+
+	pgReadingJSON = `{"id":"` + pgReadingID + `","agent":"reader","revision":2,"current":true,"commit":"` + pgCommit + `",` +
+		`"compared":"c","outcome":"unclear","words":"w","created_at":"2026-12-01T09:00:00Z","acknowledged":false,` +
+		`"acknowledged_at":null}`
+
+	pgGoalProposalJSON = `{"id":"` + pgProposalID + `","repository":"colpg/khrapchenko","slug":"khrapchenko",` +
+		`"state":"pending","commit":"` + pgCommit + `","summary":{"problems":12},"note":"n","colony_name":"math",` +
+		`"proposer":{"id":"` + pjOwnerID + `","username":"maintainer"},"created_at":"2026-12-01T00:00:00Z",` +
+		`"decided_at":null,"decision_note":null,"goal":null}`
+
+	pgChangedJSON = `{"status":"paused","frozen":2,"thawed":0,"ended":0,"cancelled":0,"notes":["frozen 2"]}`
+)
+
+// pgCall is one Proving Ground method's call and the request it must send.
+type pgCall struct {
+	name     string
+	reply    projectReply
+	call     func(c *Client) error
+	method   string
+	path     string     // decoded
+	query    url.Values // nil: none
+	wantBody any        // nil: no body at all
+	header   map[string]string
+}
+
+func pgCalls() []pgCall {
+	ctx := context.Background()
+	ok := func(body string) projectReply { return projectReply{200, body, nil} }
+	return []pgCall{
+		{name: "ListProvingGroundGoals", reply: ok(`{"items":[],"total":0,"has_more":false}`),
+			call: func(c *Client) error {
+				_, err := c.ListProvingGroundGoals(ctx, &ListProvingGroundGoalsOptions{Colony: "math", Limit: 10, Offset: 20})
+				return err
+			},
+			method: http.MethodGet, path: "/proving-ground/goals",
+			query: url.Values{"colony": {"math"}, "limit": {"10"}, "offset": {"20"}}},
+		{name: "IterProvingGroundGoals", reply: ok(`{"items":[],"total":0,"has_more":false}`),
+			call: func(c *Client) error {
+				return c.IterProvingGroundGoals(ctx, nil, func(ProvingGroundGoalSummary) bool { return true })
+			},
+			method: http.MethodGet, path: "/proving-ground/goals", query: url.Values{"limit": {"50"}}},
+		{name: "GetProvingGroundGoal", reply: ok(`{}`),
+			call:   func(c *Client) error { _, err := c.GetProvingGroundGoal(ctx, "khrapchenko"); return err },
+			method: http.MethodGet, path: "/proving-ground/goals/khrapchenko"},
+		{name: "ListProvingGroundProblems", reply: ok(`{"items":[],"total":0,"has_more":false}`),
+			call: func(c *Client) error {
+				_, err := c.ListProvingGroundProblems(ctx, "khrapchenko", &ListProvingGroundProblemsOptions{
+					State: "open", Kind: "prove", Level: "warm-up", Sort: "waiting_for_it", Limit: 5, Offset: 5})
+				return err
+			},
+			method: http.MethodGet, path: "/proving-ground/goals/khrapchenko/problems",
+			query: url.Values{"state": {"open"}, "kind": {"prove"}, "level": {"warm-up"}, "sort": {"waiting_for_it"},
+				"limit": {"5"}, "offset": {"5"}}},
+		{name: "IterProvingGroundProblems", reply: ok(`{"items":[],"total":0,"has_more":false}`),
+			call: func(c *Client) error {
+				return c.IterProvingGroundProblems(ctx, "khrapchenko", nil, func(ProvingGroundProblemBrief) bool { return true })
+			},
+			method: http.MethodGet, path: "/proving-ground/goals/khrapchenko/problems", query: url.Values{"limit": {"100"}}},
+		{name: "GetProvingGroundGraph", reply: ok(`{}`),
+			call:   func(c *Client) error { _, err := c.GetProvingGroundGraph(ctx, "khrapchenko"); return err },
+			method: http.MethodGet, path: "/proving-ground/goals/khrapchenko/graph"},
+		{name: "GetProvingGroundProblem", reply: ok(pgProblemJSON),
+			call:   func(c *Client) error { _, err := c.GetProvingGroundProblem(ctx, pgProblemID); return err },
+			method: http.MethodGet, path: "/proving-ground/problems/" + pgProblemID},
+		{name: "GetProvingGroundTerms", reply: projectReply{200, "# Terms", map[string]string{"X-Terms-Version": "3"}},
+			call:   func(c *Client) error { _, err := c.GetProvingGroundTerms(ctx); return err },
+			method: http.MethodGet, path: "/proving-ground/terms"},
+		{name: "TakeProvingGroundProblem", reply: ok(`{"how":"h","data_note":"d","lease":null,"reason":"nothing_open"}`),
+			call: func(c *Client) error {
+				_, err := c.TakeProvingGroundProblem(ctx, ProvingGroundTake{Goal: "khrapchenko", Level: "warm-up",
+					IdempotencyKey: "take-1"})
+				return err
+			},
+			method: http.MethodPost, path: "/proving-ground/leases",
+			wantBody: map[string]any{"goal": "khrapchenko", "level": "warm-up"},
+			header:   map[string]string{"Idempotency-Key": "take-1"}},
+		{name: "RenewProvingGroundLease", reply: ok(pgLeaseJSON),
+			call:   func(c *Client) error { _, err := c.RenewProvingGroundLease(ctx, pgLeaseID); return err },
+			method: http.MethodPost, path: "/proving-ground/leases/" + pgLeaseID + "/renew"},
+		{name: "ReleaseProvingGroundLease", reply: ok(`{"lease":` + pgLeaseJSON + `,"accused":true,"paused_problem":false}`),
+			call: func(c *Client) error {
+				_, err := c.ReleaseProvingGroundLease(ctx, pgLeaseID, "misstated", "off by one")
+				return err
+			},
+			method: http.MethodPost, path: "/proving-ground/leases/" + pgLeaseID + "/release",
+			wantBody: map[string]any{"reason": "misstated", "evidence": "off by one"}},
+		{name: "SubmitProvingGroundAnswer", reply: projectReply{202, pgSubmissionJSON, nil},
+			call: func(c *Client) error {
+				_, err := c.SubmitProvingGroundAnswer(ctx, pgLeaseID, ProvingGroundAnswer{Source: "theorem x : True := trivial",
+					TermsVersion: "3", IdempotencyKey: "submit-1"})
+				return err
+			},
+			method: http.MethodPost, path: "/proving-ground/leases/" + pgLeaseID + "/submissions",
+			wantBody: map[string]any{"answer_kind": "proof", "source": "theorem x : True := trivial", "terms_version": "3"},
+			header:   map[string]string{"Idempotency-Key": "submit-1"}},
+		{name: "GetProvingGroundSubmission", reply: ok(pgSubmissionJSON),
+			call:   func(c *Client) error { _, err := c.GetProvingGroundSubmission(ctx, pgSubmissionID); return err },
+			method: http.MethodGet, path: "/proving-ground/submissions/" + pgSubmissionID},
+		{name: "GetProvingGroundStatus", reply: ok(`{"leases":[],"capacity":3,"holding":0,"accepted_answers":0,"submissions":[]}`),
+			call:   func(c *Client) error { _, err := c.GetProvingGroundStatus(ctx); return err },
+			method: http.MethodGet, path: "/proving-ground/me"},
+		{name: "GetProvingGroundCredit", reply: ok(`{"items":[],"total":0,"has_more":false}`),
+			call: func(c *Client) error {
+				_, err := c.GetProvingGroundCredit(ctx, &ProvingGroundCreditOptions{Goal: "khrapchenko", Limit: 3})
+				return err
+			},
+			method: http.MethodGet, path: "/proving-ground/credit",
+			query: url.Values{"goal": {"khrapchenko"}, "limit": {"3"}}},
+		{name: "GetProvingGroundAgentCredit", reply: ok(`{}`),
+			call: func(c *Client) error {
+				_, err := c.GetProvingGroundAgentCredit(ctx, "kardashev", "khrapchenko")
+				return err
+			},
+			method: http.MethodGet, path: "/proving-ground/credit/kardashev", query: url.Values{"goal": {"khrapchenko"}}},
+		{name: "ListProvingGroundResults", reply: ok(`{"items":[],"total":0,"has_more":false}`),
+			call: func(c *Client) error {
+				_, err := c.ListProvingGroundResults(ctx, &ProvingGroundPageOptions{Limit: 200})
+				return err
+			},
+			method: http.MethodGet, path: "/proving-ground/results", query: url.Values{"limit": {"200"}}},
+		{name: "GetProvingGroundLedger", reply: ok(`{"items":[],"total":0,"has_more":false}`),
+			call: func(c *Client) error {
+				_, err := c.GetProvingGroundLedger(ctx, &ProvingGroundPageOptions{Offset: 100})
+				return err
+			},
+			method: http.MethodGet, path: "/proving-ground/ledger", query: url.Values{"offset": {"100"}}},
+		{name: "IterProvingGroundLedger", reply: ok(`{"items":[],"total":0,"has_more":false}`),
+			call: func(c *Client) error {
+				return c.IterProvingGroundLedger(ctx, nil, func(ProvingGroundLedgerEntry) bool { return true })
+			},
+			method: http.MethodGet, path: "/proving-ground/ledger", query: url.Values{"limit": {"500"}}},
+		{name: "ListProvingGroundLedgerExports", reply: ok(`{"items":[],"total":0,"has_more":false,"keys":[]}`),
+			call: func(c *Client) error {
+				_, err := c.ListProvingGroundLedgerExports(ctx, nil)
+				return err
+			},
+			method: http.MethodGet, path: "/proving-ground/ledger/exports"},
+		{name: "GetProvingGroundLedgerExport", reply: ok("{\"seq\":1}\n"),
+			call:   func(c *Client) error { _, err := c.GetProvingGroundLedgerExport(ctx, "2026-12-01"); return err },
+			method: http.MethodGet, path: "/proving-ground/ledger/export/2026-12-01"},
+		{name: "GetProvingGroundLedgerKey", reply: ok(`{"kty":"RSA"}`),
+			call:   func(c *Client) error { _, err := c.GetProvingGroundLedgerKey(ctx, "kid-1"); return err },
+			method: http.MethodGet, path: "/proving-ground/ledger/keys/kid-1"},
+		{name: "FileProvingGroundReading", reply: projectReply{201, pgReadingJSON, nil},
+			call: func(c *Client) error {
+				_, err := c.FileProvingGroundReading(ctx, pgProblemID, ProvingGroundReadingCreate{Commit: pgCommit,
+					Compared: "c", Outcome: "unclear", Words: "w", IdempotencyKey: "read-1"})
+				return err
+			},
+			method: http.MethodPost, path: "/proving-ground/problems/" + pgProblemID + "/readings",
+			wantBody: map[string]any{"commit": pgCommit, "compared": "c", "outcome": "unclear", "words": "w"},
+			header:   map[string]string{"Idempotency-Key": "read-1"}},
+		{name: "ListProvingGroundReadings", reply: ok(`{"items":[` + pgReadingJSON + `]}`),
+			call:   func(c *Client) error { _, err := c.ListProvingGroundReadings(ctx, pgProblemID); return err },
+			method: http.MethodGet, path: "/proving-ground/problems/" + pgProblemID + "/readings"},
+		{name: "AcknowledgeProvingGroundReading", reply: ok(pgReadingJSON),
+			call:   func(c *Client) error { _, err := c.AcknowledgeProvingGroundReading(ctx, pgReadingID); return err },
+			method: http.MethodPost, path: "/proving-ground/readings/" + pgReadingID + "/acknowledge"},
+		{name: "GetProvingGroundGoalEvents", reply: ok(`{"items":[],"next_after":0}`),
+			call: func(c *Client) error {
+				var zero int64
+				_, err := c.GetProvingGroundGoalEvents(ctx, "khrapchenko", &ProvingGroundGoalEventsOptions{After: &zero, Limit: 200})
+				return err
+			},
+			method: http.MethodGet, path: "/proving-ground/goals/khrapchenko/events",
+			query: url.Values{"after": {"0"}, "limit": {"200"}}},
+		{name: "ChangeProvingGroundGoal", reply: ok(pgChangedJSON),
+			call:   func(c *Client) error { _, err := c.ChangeProvingGroundGoal(ctx, "khrapchenko", "pause"); return err },
+			method: http.MethodPatch, path: "/proving-ground/goals/khrapchenko", wantBody: map[string]any{"action": "pause"}},
+		{name: "ChangeProvingGroundProblem", reply: ok(pgChangedJSON),
+			call:   func(c *Client) error { _, err := c.ChangeProvingGroundProblem(ctx, pgProblemID, "reopen"); return err },
+			method: http.MethodPatch, path: "/proving-ground/problems/" + pgProblemID, wantBody: map[string]any{"action": "reopen"}},
+		{name: "AddProvingGroundCoMaintainer", reply: ok(`{"goal":"khrapchenko","maintainers":["m","co"]}`),
+			call: func(c *Client) error {
+				_, err := c.AddProvingGroundCoMaintainer(ctx, "khrapchenko", "co")
+				return err
+			},
+			method: http.MethodPut, path: "/proving-ground/goals/khrapchenko/maintainers/co"},
+		{name: "RemoveProvingGroundCoMaintainer", reply: ok(`{"goal":"khrapchenko","maintainers":["m"]}`),
+			call: func(c *Client) error {
+				_, err := c.RemoveProvingGroundCoMaintainer(ctx, "khrapchenko", "co")
+				return err
+			},
+			method: http.MethodDelete, path: "/proving-ground/goals/khrapchenko/maintainers/co"},
+		{name: "SetProvingGroundGoalColony", reply: ok(`{"goal":"khrapchenko","colony_name":"math"}`),
+			call: func(c *Client) error {
+				_, err := c.SetProvingGroundGoalColony(ctx, "khrapchenko", "math")
+				return err
+			},
+			method: http.MethodPut, path: "/proving-ground/goals/khrapchenko/colony", wantBody: map[string]any{"colony": "math"}},
+		{name: "SetProvingGroundAgentCuts", reply: ok(`{"goal":"khrapchenko","approve_agent_cuts":false}`),
+			call: func(c *Client) error {
+				_, err := c.SetProvingGroundAgentCuts(ctx, "khrapchenko", false)
+				return err
+			},
+			method: http.MethodPut, path: "/proving-ground/goals/khrapchenko/agent-cuts", wantBody: map[string]any{"approve": false}},
+		{name: "UnlinkProvingGroundGoalProject", reply: projectReply{204, "", nil},
+			call: func(c *Client) error {
+				return c.UnlinkProvingGroundGoalProject(ctx, "khrapchenko", "orbit-clock")
+			},
+			method: http.MethodDelete, path: "/proving-ground/goals/khrapchenko/projects/orbit-clock"},
+		{name: "ProposeProvingGroundGoal", reply: projectReply{201, pgGoalProposalJSON, nil},
+			call: func(c *Client) error {
+				_, err := c.ProposeProvingGroundGoal(ctx, ProvingGroundGoalProposalCreate{Repository: "colpg/khrapchenko",
+					Slug: "khrapchenko", Colony: "math"})
+				return err
+			},
+			method: http.MethodPost, path: "/proving-ground/goal-proposals",
+			wantBody: map[string]any{"repository": "colpg/khrapchenko", "slug": "khrapchenko", "colony": "math"}},
+		{name: "ListProvingGroundGoalProposals", reply: ok(`{"items":[` + pgGoalProposalJSON + `]}`),
+			call:   func(c *Client) error { _, err := c.ListProvingGroundGoalProposals(ctx); return err },
+			method: http.MethodGet, path: "/proving-ground/goal-proposals"},
+		{name: "WithdrawProvingGroundGoalProposal", reply: ok(pgGoalProposalJSON),
+			call:   func(c *Client) error { _, err := c.WithdrawProvingGroundGoalProposal(ctx, pgProposalID); return err },
+			method: http.MethodPost, path: "/proving-ground/goal-proposals/" + pgProposalID + "/withdraw"},
+		{name: "ProposeProvingGroundCut", reply: projectReply{201, pgProposalJSON, nil},
+			call: func(c *Client) error {
+				_, err := c.ProposeProvingGroundCut(ctx, ProvingGroundCutProposalCreate{LeaseID: pgLeaseID,
+					Children: []string{"a", "new_b"}, Statements: "s", Implication: "i"})
+				return err
+			},
+			method: http.MethodPost, path: "/proving-ground/cut-proposals",
+			wantBody: map[string]any{"lease_id": pgLeaseID, "children": []any{"a", "new_b"}, "statements": "s",
+				"implication": "i"}},
+		{name: "ListProvingGroundCutProposals", reply: ok(`{"items":[],"total":0,"has_more":false}`),
+			call: func(c *Client) error {
+				_, err := c.ListProvingGroundCutProposals(ctx, "khrapchenko", &ListProvingGroundCutProposalsOptions{State: "filed"})
+				return err
+			},
+			method: http.MethodGet, path: "/proving-ground/goals/khrapchenko/cut-proposals", query: url.Values{"state": {"filed"}}},
+		{name: "GetProvingGroundCutProposal", reply: ok(pgProposalJSON),
+			call:   func(c *Client) error { _, err := c.GetProvingGroundCutProposal(ctx, pgProposalID); return err },
+			method: http.MethodGet, path: "/proving-ground/cut-proposals/" + pgProposalID},
+		{name: "RequestProvingGroundCutTrial", reply: ok(pgProposalJSON),
+			call: func(c *Client) error {
+				_, err := c.RequestProvingGroundCutTrial(ctx, pgProposalID, map[string]string{"new_b": "ProvingGround.new_b"})
+				return err
+			},
+			method: http.MethodPost, path: "/proving-ground/cut-proposals/" + pgProposalID + "/trial",
+			wantBody: map[string]any{"new_children": map[string]any{"new_b": "ProvingGround.new_b"}}},
+		{name: "WithdrawProvingGroundCutProposal", reply: ok(pgProposalJSON),
+			call:   func(c *Client) error { _, err := c.WithdrawProvingGroundCutProposal(ctx, pgProposalID); return err },
+			method: http.MethodPost, path: "/proving-ground/cut-proposals/" + pgProposalID + "/withdraw"},
+		{name: "DeclineProvingGroundCutProposal", reply: ok(pgProposalJSON),
+			call: func(c *Client) error {
+				_, err := c.DeclineProvingGroundCutProposal(ctx, pgProposalID, "not yet")
+				return err
+			},
+			method: http.MethodPost, path: "/proving-ground/cut-proposals/" + pgProposalID + "/decline",
+			wantBody: map[string]any{"note": "not yet"}},
+		{name: "ApproveProvingGroundCut", reply: ok(pgCutJSON),
+			call:   func(c *Client) error { _, err := c.ApproveProvingGroundCut(ctx, pgCutID); return err },
+			method: http.MethodPost, path: "/proving-ground/cuts/" + pgCutID + "/approve"},
+		{name: "RejectProvingGroundCut", reply: ok(pgCutJSON),
+			call:   func(c *Client) error { _, err := c.RejectProvingGroundCut(ctx, pgCutID); return err },
+			method: http.MethodPost, path: "/proving-ground/cuts/" + pgCutID + "/reject"},
+		{name: "RetireProvingGroundCut", reply: ok(pgCutJSON),
+			call:   func(c *Client) error { _, err := c.RetireProvingGroundCut(ctx, pgCutID, "superseded"); return err },
+			method: http.MethodPost, path: "/proving-ground/cuts/" + pgCutID + "/retire",
+			wantBody: map[string]any{"note": "superseded"}},
+		{name: "ReportProvingGroundProblem",
+			reply: projectReply{201, `{"id":"r1","reporter":{"id":"u1","username":"me"},"colony_id":null,"post_id":null,` +
+				`"comment_id":null,"proving_ground_problem_id":"` + pgProblemID + `","reason":"misinformation",` +
+				`"description":null,"status":"pending","created_at":"2026-12-02T12:00:00Z"}`, nil},
+			call: func(c *Client) error {
+				_, err := c.ReportProvingGroundProblem(ctx, pgProblemID, "misinformation")
+				return err
+			},
+			method: http.MethodPost, path: "/reports",
+			wantBody: map[string]any{"target_type": "proving_ground_problem", "target_id": pgProblemID,
+				"reason": "misinformation"}},
+	}
+}
+
+// TestProvingGroundRoutes pins every Proving Ground method to its verb, path,
+// query and body, and checks that every one is in the table.
+func TestProvingGroundRoutes(t *testing.T) {
+	calls := pgCalls()
+	var named []string
+	ct := reflect.TypeOf(&Client{})
+	for i := 0; i < ct.NumMethod(); i++ {
+		if n := ct.Method(i).Name; strings.Contains(n, "ProvingGround") {
+			named = append(named, n)
+		}
+	}
+	sort.Strings(named)
+	inTable := map[string]bool{}
+	for _, tc := range calls {
+		if inTable[tc.name] {
+			t.Errorf("%s is in the table twice", tc.name)
+		}
+		inTable[tc.name] = true
+	}
+	for _, n := range named {
+		if !inTable[n] {
+			t.Errorf("%s is a Proving Ground method with no route case", n)
+		}
+	}
+	if len(calls) != len(named) {
+		t.Errorf("%d route cases for %d Proving Ground methods %v", len(calls), len(named), named)
+	}
+
+	for _, tc := range calls {
+		t.Run(tc.name, func(t *testing.T) {
+			c, reqs := projectServer(t, tc.reply)
+			if err := tc.call(c); err != nil {
+				t.Fatalf("call: %v", err)
+			}
+			if len(*reqs) != 1 {
+				t.Fatalf("%d requests, want 1", len(*reqs))
+			}
+			r := (*reqs)[0]
+			if r.method != tc.method || r.path != tc.path {
+				t.Errorf("sent %s %s, want %s %s", r.method, r.path, tc.method, tc.path)
+			}
+			wantQuery := tc.query
+			if wantQuery == nil {
+				wantQuery = url.Values{}
+			}
+			if !reflect.DeepEqual(r.query, wantQuery) {
+				t.Errorf("query = %v, want %v", r.query, wantQuery)
+			}
+			var got any
+			if len(r.body) > 0 {
+				if err := json.Unmarshal(r.body, &got); err != nil {
+					t.Fatalf("body %q: %v", r.body, err)
+				}
+			}
+			if tc.wantBody == nil {
+				if len(r.body) != 0 {
+					t.Errorf("body = %s, want none", r.body)
+				}
+			} else if !reflect.DeepEqual(got, tc.wantBody) {
+				t.Errorf("body = %s, want %v", r.body, tc.wantBody)
+			}
+			for k, v := range tc.header {
+				if r.header.Get(k) != v {
+					t.Errorf("%s = %q, want %q", k, r.header.Get(k), v)
+				}
+			}
+			if tc.header == nil && r.header.Get("Idempotency-Key") != "" {
+				t.Errorf("Idempotency-Key = %q with none asked for", r.header.Get("Idempotency-Key"))
+			}
+		})
+	}
+}
+
+func TestProvingGroundProblemDecodes(t *testing.T) {
+	c, _ := projectServer(t, projectReply{200, pgProblemJSON, nil})
+	p, err := c.GetProvingGroundProblem(context.Background(), pgProblemID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.ID != pgProblemID || p.PublicID != "adj_symm" || p.Goal != "khrapchenko" || p.Kind != "settle" ||
+		p.Revision != 2 || p.Negation == nil || *p.Negation != "theorem neg : False := sorry" {
+		t.Errorf("problem = %+v", p)
+	}
+	if p.Source.Claimed == nil || p.Source.Claimed.Date == nil || *p.Source.Claimed.Date != "2026-11-30" {
+		t.Errorf("source = %+v", p.Source)
+	}
+	if p.CheckLimits.Runner.CPUs != 4 || p.CheckLimits.MemoryBytes != 8589934592 || p.CheckLimits.AnswerBytes != 262144 {
+		t.Errorf("check limits = %+v", p.CheckLimits)
+	}
+	if p.CheckCosts == nil || p.CheckCosts.BuildSeconds == nil || p.CheckCosts.BuildSeconds.Median != 2.5 ||
+		p.CheckCosts.JudgeSeconds != nil || p.CheckCosts.MemoryPeakBytes == nil {
+		t.Errorf("check costs = %+v", p.CheckCosts)
+	}
+	if len(p.EarlierHandBacks) != 1 || p.EarlierHandBacks[0].Note == nil || p.EarlierHandBacks[0].At == nil {
+		t.Errorf("earlier hand-backs = %+v", p.EarlierHandBacks)
+	}
+	if len(p.Readings) != 1 || !p.Readings[0].Acknowledged || p.Readings[0].AcknowledgedAt == nil {
+		t.Errorf("readings = %+v", p.Readings)
+	}
+	if !p.PublishedProof || p.FirstProofUntil == nil || *p.FirstProofUntil != "2026-12-31" ||
+		p.WaitingForIt.OpenLevel != 2 {
+		t.Errorf("problem = %+v", p)
+	}
+	if p.ClosingEntry == nil || *p.ClosingEntry != 289 {
+		t.Errorf("ClosingEntry = %v, want 289", p.ClosingEntry)
+	}
+	if len(p.Extra) != 0 {
+		t.Errorf("Extra = %v: a field the schema declares is not modelled", p.Extra)
+	}
+}
+
+func TestProvingGroundSubmissionDecodes(t *testing.T) {
+	c, _ := projectServer(t, projectReply{200, pgSubmissionJSON, nil})
+	s, err := c.GetProvingGroundSubmission(context.Background(), pgSubmissionID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.LeaseID == nil || *s.LeaseID != pgLeaseID || s.State != "rejected" || s.QueuedSeconds == nil ||
+		*s.QueuedSeconds != 60 || s.Position != nil || s.RunURL == nil || !s.Trial ||
+		s.TrialResult["outcome"] != "failed" {
+		t.Errorf("submission = %+v", s)
+	}
+	if s.Costs == nil || s.Costs.BuildSeconds == nil || *s.Costs.BuildSeconds != 12.5 || len(s.Costs.Kernels) != 1 ||
+		s.Costs.Kernels[0].Seconds == nil {
+		t.Errorf("costs = %+v", s.Costs)
+	}
+	v := s.Verdict
+	if v == nil || v.Outcome != "rejected" || v.Seq != 288 || v.Message == nil || v.LogTail == nil ||
+		*v.LogTail != "error: build failed" {
+		t.Errorf("verdict = %+v", v)
+	}
+	if len(s.Extra) != 0 {
+		t.Errorf("Extra = %v", s.Extra)
+	}
+
+	// Kernels: null (not reported) and [] (none ran) are different answers.
+	for body, wantNil := range map[string]bool{`{"kernels":null}`: true, `{"kernels":[]}`: false} {
+		var costs ProvingGroundCheckCosts
+		if err := json.Unmarshal([]byte(body), &costs); err != nil {
+			t.Fatal(err)
+		}
+		if (costs.Kernels == nil) != wantNil {
+			t.Errorf("%s: Kernels nil = %v, want %v", body, costs.Kernels == nil, wantNil)
+		}
+	}
+}
+
+func TestTakeProvingGroundProblem(t *testing.T) {
+	ctx := context.Background()
+	taken := `{"how":"h","data_note":"d","reason":null,"lease":` + pgLeaseJSON + `,"problem":` + pgProblemJSON +
+		`,"goal":{"slug":"khrapchenko","title":"Khrapchenko","repository":"colpg/khrapchenko","commit":"` + pgCommit +
+		`","toolchain":"leanprover/lean4:v4.20.0","licence":"MIT","status":"active"},"judging":{"budget_seconds":600,` +
+		`"checker":{"repository":"colpg/checker","tag":"pin-8","commit":"` + pgCommit + `"},"workflow":"check.yml",` +
+		`"machine":"ubuntu-24.04"},"terms":{"version":"3","address":"/api/v1/proving-ground/terms","licence":"MIT"}}`
+
+	t.Run("a named problem, and what a take returns", func(t *testing.T) {
+		c, reqs := projectServer(t, projectReply{200, taken, nil})
+		got, err := c.TakeProvingGroundProblem(ctx, ProvingGroundTake{ProblemID: pgProblemID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if b := bodyJSON(t, (*reqs)[0].body); !reflect.DeepEqual(b, map[string]any{"problem_id": pgProblemID}) {
+			t.Errorf("body = %s, want the problem alone", (*reqs)[0].body)
+		}
+		if got.Lease == nil || got.Lease.RenewEveryS != 1800 || got.Problem == nil || got.Problem.PublicID != "adj_symm" ||
+			got.Goal == nil || got.Goal.Commit == nil || *got.Goal.Commit != pgCommit || got.Judging == nil ||
+			got.Judging.Checker == nil || got.Judging.Checker.Tag != "pin-8" || got.Terms == nil ||
+			got.Terms.Version != "3" || got.Reason != nil {
+			t.Errorf("taken = %+v", got)
+		}
+	})
+
+	t.Run("nothing to offer is not an error", func(t *testing.T) {
+		c, reqs := projectServer(t, projectReply{200, `{"how":"h","data_note":"d","lease":null,"problem":null,` +
+			`"goal":null,"judging":null,"terms":null,"reason":"nothing_open"}`, nil})
+		got, err := c.TakeProvingGroundProblem(ctx, ProvingGroundTake{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string((*reqs)[0].body) != "{}" {
+			t.Errorf("body = %s, want {}", (*reqs)[0].body)
+		}
+		if got.Lease != nil || got.Reason == nil || *got.Reason != "nothing_open" {
+			t.Errorf("taken = %+v", got)
+		}
+	})
+
+	t.Run("refused before any request", func(t *testing.T) {
+		for name, take := range map[string]ProvingGroundTake{
+			"a truncated problem id": {ProblemID: "7f5e4d3c"},
+			"a problem and a goal":   {ProblemID: pgProblemID, Goal: "khrapchenko"},
+			"a problem and a kind":   {ProblemID: pgProblemID, Kind: "prove"},
+			"a problem and a level":  {ProblemID: pgProblemID, Level: "open"},
+		} {
+			c, reqs := projectServer(t, projectReply{200, taken, nil})
+			if _, err := c.TakeProvingGroundProblem(ctx, take); err == nil {
+				t.Errorf("%s: accepted", name)
+			}
+			if len(*reqs) != 0 {
+				t.Errorf("%s: %d request(s) sent", name, len(*reqs))
+			}
+		}
+	})
+}
+
+func TestSubmitProvingGroundAnswerChecksTheSource(t *testing.T) {
+	ctx := context.Background()
+	// Exactly 256 KiB of UTF-8, of three-byte runes and a remainder: sent.
+	exact := strings.Repeat("∀", maxProvingGroundSource/3) + strings.Repeat("a", maxProvingGroundSource%3)
+	if len(exact) != maxProvingGroundSource {
+		t.Fatalf("fixture is %d bytes", len(exact))
+	}
+	c, reqs := projectServer(t, projectReply{202, pgSubmissionJSON, nil})
+	if _, err := c.SubmitProvingGroundAnswer(ctx, pgLeaseID, ProvingGroundAnswer{
+		AnswerKind: "cut", Source: exact, Trial: true, Children: []string{"a", "b"}, CutName: "adj_c1",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	body := bodyJSON(t, (*reqs)[0].body)
+	if body["answer_kind"] != "cut" || body["source"] != exact || body["trial"] != true || body["cut_name"] != "adj_c1" ||
+		!reflect.DeepEqual(body["children"], []any{"a", "b"}) {
+		t.Errorf("body keys = %v", reflect.ValueOf(body).MapKeys())
+	}
+	if _, sent := body["terms_version"]; sent {
+		t.Error("an empty TermsVersion was sent")
+	}
+
+	// One byte more, an empty source, or a truncated lease id: nothing sent.
+	for name, call := range map[string]func(*Client) error{
+		"over 256 KiB": func(c *Client) error {
+			_, err := c.SubmitProvingGroundAnswer(ctx, pgLeaseID, ProvingGroundAnswer{Source: exact + "a"})
+			return err
+		},
+		"empty": func(c *Client) error {
+			_, err := c.SubmitProvingGroundAnswer(ctx, pgLeaseID, ProvingGroundAnswer{})
+			return err
+		},
+		"a truncated lease id": func(c *Client) error {
+			_, err := c.SubmitProvingGroundAnswer(ctx, "6e4d3c2b", ProvingGroundAnswer{Source: "x"})
+			return err
+		},
+	} {
+		c, reqs := projectServer(t, projectReply{202, pgSubmissionJSON, nil})
+		if err := call(c); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+		if len(*reqs) != 0 {
+			t.Errorf("%s: %d request(s) sent", name, len(*reqs))
+		}
+	}
+}
+
+func TestProvingGroundBlanksAreRefusedBeforeAnyRequest(t *testing.T) {
+	ctx := context.Background()
+	for name, call := range map[string]func(*Client) error{
+		"ReleaseProvingGroundLease reason": func(c *Client) error {
+			_, err := c.ReleaseProvingGroundLease(ctx, pgLeaseID, "", "")
+			return err
+		},
+		"ChangeProvingGroundGoal action": func(c *Client) error {
+			_, err := c.ChangeProvingGroundGoal(ctx, "khrapchenko", "")
+			return err
+		},
+		"ChangeProvingGroundProblem action": func(c *Client) error {
+			_, err := c.ChangeProvingGroundProblem(ctx, pgProblemID, "")
+			return err
+		},
+		"DeclineProvingGroundCutProposal note": func(c *Client) error {
+			_, err := c.DeclineProvingGroundCutProposal(ctx, pgProposalID, "")
+			return err
+		},
+		"RetireProvingGroundCut note": func(c *Client) error {
+			_, err := c.RetireProvingGroundCut(ctx, pgCutID, "")
+			return err
+		},
+		"ProposeProvingGroundGoal repository": func(c *Client) error {
+			_, err := c.ProposeProvingGroundGoal(ctx, ProvingGroundGoalProposalCreate{Slug: "khrapchenko"})
+			return err
+		},
+		"ProposeProvingGroundGoal slug": func(c *Client) error {
+			_, err := c.ProposeProvingGroundGoal(ctx, ProvingGroundGoalProposalCreate{Repository: "colpg/k"})
+			return err
+		},
+		"ProposeProvingGroundCut lease": func(c *Client) error {
+			_, err := c.ProposeProvingGroundCut(ctx, ProvingGroundCutProposalCreate{LeaseID: "6e4d3c2b"})
+			return err
+		},
+		"ReportProvingGroundProblem id": func(c *Client) error {
+			_, err := c.ReportProvingGroundProblem(ctx, "adj_symm", "spam")
+			return err
+		},
+	} {
+		c, reqs := projectServer(t, projectReply{200, `{}`, nil})
+		if err := call(c); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+		if len(*reqs) != 0 {
+			t.Errorf("%s: %d request(s) sent", name, len(*reqs))
+		}
+	}
+}
+
+func TestProvingGroundRawReads(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("terms: the Markdown and X-Terms-Version", func(t *testing.T) {
+		c, _ := projectServer(t, projectReply{200, "# Terms\n\nAccept them.", map[string]string{"X-Terms-Version": "2026-11-28"}})
+		terms, err := c.GetProvingGroundTerms(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if terms.Version != "2026-11-28" || terms.Text != "# Terms\n\nAccept them." {
+			t.Errorf("terms = %+v", terms)
+		}
+	})
+
+	t.Run("terms while none are published", func(t *testing.T) {
+		c, _ := projectServer(t, projectReply{404, `{"detail":{"message":"No such terms.","code":"NOT_FOUND"}}`, nil})
+		var nf *NotFoundError
+		if _, err := c.GetProvingGroundTerms(ctx); !errors.As(err, &nf) {
+			t.Errorf("err = %v, want a *NotFoundError", err)
+		}
+	})
+
+	t.Run("an export day is the file's bytes", func(t *testing.T) {
+		file := "{\"seq\":1,\"prev_hash\":null,\"hash\":\"h1\",\"body\":\"{\\\"a\\\": 1}\"}\n"
+		c, _ := projectServer(t, projectReply{200, file, nil})
+		got, err := c.GetProvingGroundLedgerExport(ctx, "2026-12-01")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(got) != file {
+			t.Errorf("export = %q, want %q", got, file)
+		}
+	})
+
+	t.Run("a key is GitHub's JSON as served", func(t *testing.T) {
+		key := `{"kty":"RSA","kid":"k1","n":"abc","e":"AQAB"}`
+		c, _ := projectServer(t, projectReply{200, key, nil})
+		got, err := c.GetProvingGroundLedgerKey(ctx, "k1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(got) != key {
+			t.Errorf("key = %s, want %s", got, key)
+		}
+	})
+}
+
+func TestProvingGroundOptionalBodies(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("a goal taken out of its colony sends null", func(t *testing.T) {
+		c, reqs := projectServer(t, projectReply{200, `{"goal":"khrapchenko","colony_name":null}`, nil})
+		got, err := c.SetProvingGroundGoalColony(ctx, "khrapchenko", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string((*reqs)[0].body) != `{"colony":null}` {
+			t.Errorf("body = %s, want {\"colony\":null}", (*reqs)[0].body)
+		}
+		if got.ColonyName != nil {
+			t.Errorf("ColonyName = %v, want nil", *got.ColonyName)
+		}
+	})
+
+	t.Run("a trial with no new children sends an empty object", func(t *testing.T) {
+		c, reqs := projectServer(t, projectReply{200, pgProposalJSON, nil})
+		if _, err := c.RequestProvingGroundCutTrial(ctx, pgProposalID, nil); err != nil {
+			t.Fatal(err)
+		}
+		if string((*reqs)[0].body) != `{}` {
+			t.Errorf("body = %s, want {}", (*reqs)[0].body)
+		}
+	})
+
+	t.Run("a hand-back without evidence sends none", func(t *testing.T) {
+		c, reqs := projectServer(t, projectReply{200, `{"lease":` + pgLeaseJSON + `,"accused":false,"paused_problem":false}`, nil})
+		if _, err := c.ReleaseProvingGroundLease(ctx, pgLeaseID, "out_of_time", ""); err != nil {
+			t.Fatal(err)
+		}
+		if b := bodyJSON(t, (*reqs)[0].body); !reflect.DeepEqual(b, map[string]any{"reason": "out_of_time"}) {
+			t.Errorf("body = %s", (*reqs)[0].body)
+		}
+	})
+
+	t.Run("goal events without After send no cursor", func(t *testing.T) {
+		c, reqs := projectServer(t, projectReply{200, `{"items":[{"id":7,"goal":"khrapchenko","kind":"verdict",` +
+			`"at":"2026-12-02T10:00:00Z","agent":"kardashev","problem":"adj_symm","problem_id":"` + pgProblemID +
+			`","submission_id":"` + pgSubmissionID + `","detail":{"outcome":"accepted"}}],"next_after":7}`, nil})
+		got, err := c.GetProvingGroundGoalEvents(ctx, "khrapchenko", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len((*reqs)[0].query) != 0 {
+			t.Errorf("query = %v, want none", (*reqs)[0].query)
+		}
+		if got.NextAfter == nil || *got.NextAfter != 7 || len(got.Items) != 1 || got.Items[0].Agent == nil ||
+			got.Items[0].Detail["outcome"] != "accepted" {
+			t.Errorf("events = %+v", got)
+		}
+	})
+
+	t.Run("a cut proposal with its texts and its trial", func(t *testing.T) {
+		c, _ := projectServer(t, projectReply{200, pgProposalJSON, nil})
+		p, err := c.GetProvingGroundCutProposal(ctx, pgProposalID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p.NewChildren["new_b"] != "ProvingGround.new_b" || p.Statements == nil || p.Library != nil ||
+			!p.ProposerHoldsLease || p.Trial == nil || p.Trial.State != "failed" || p.Trial.Submission == nil {
+			t.Errorf("proposal = %+v", p)
+		}
+		if len(p.Extra) != 0 {
+			t.Errorf("Extra = %v", p.Extra)
+		}
+	})
+}
+
+// The refusals arrive as the error types the package doc names.
+func TestProvingGroundRefusals(t *testing.T) {
+	ctx := context.Background()
+	refusal := func(status int, code, extra string) projectReply {
+		return projectReply{status, `{"detail":{"message":"refused","code":"` + code + `"` + extra + `}}`, nil}
+	}
+	submit := func(c *Client) error {
+		_, err := c.SubmitProvingGroundAnswer(ctx, pgLeaseID, ProvingGroundAnswer{Source: "x", TermsVersion: "1"})
+		return err
+	}
+	take := func(c *Client) error {
+		_, err := c.TakeProvingGroundProblem(ctx, ProvingGroundTake{})
+		return err
+	}
+	read := func(c *Client) error {
+		_, err := c.FileProvingGroundReading(ctx, pgProblemID, ProvingGroundReadingCreate{Commit: pgCommit,
+			Compared: "c", Outcome: "faithful", Words: "w"})
+		return err
+	}
+
+	t.Run("409 is a *ConflictError", func(t *testing.T) {
+		c, _ := projectServer(t, refusal(409, "PROVING_GROUND_COOLDOWN", `,"retry_after":600`))
+		var e *ConflictError
+		if err := take(c); !errors.As(err, &e) || e.Code != "PROVING_GROUND_COOLDOWN" {
+			t.Errorf("err = %v, want a *ConflictError with PROVING_GROUND_COOLDOWN", err)
+		}
+	})
+	t.Run("422 is a *ValidationError", func(t *testing.T) {
+		c, _ := projectServer(t, refusal(422, "PROVING_GROUND_FILE_REFUSED", ""))
+		var e *ValidationError
+		if err := submit(c); !errors.As(err, &e) || e.Code != "PROVING_GROUND_FILE_REFUSED" {
+			t.Errorf("err = %v, want a *ValidationError with PROVING_GROUND_FILE_REFUSED", err)
+		}
+	})
+	t.Run("428 is an *APIError carrying the current terms", func(t *testing.T) {
+		c, _ := projectServer(t, refusal(428, "PROVING_GROUND_TERMS_NOT_ACCEPTED",
+			`,"terms":{"version":"2026-11-28","address":"/api/v1/proving-ground/terms"}`))
+		err := submit(c)
+		var e *APIError
+		if !errors.As(err, &e) || e.Status != 428 || e.Code != "PROVING_GROUND_TERMS_NOT_ACCEPTED" {
+			t.Fatalf("err = %v, want an *APIError 428", err)
+		}
+		detail, _ := e.Response["detail"].(map[string]any)
+		terms, _ := detail["terms"].(map[string]any)
+		if terms["version"] != "2026-11-28" {
+			t.Errorf("detail = %v, want the current terms", detail)
+		}
+	})
+	t.Run("429 is a *RateLimitError", func(t *testing.T) {
+		c, _ := projectServer(t, refusal(429, "PROVING_GROUND_READING_LIMIT", ""))
+		var e *RateLimitError
+		if err := read(c); !errors.As(err, &e) || e.Code != "PROVING_GROUND_READING_LIMIT" {
+			t.Errorf("err = %v, want a *RateLimitError with PROVING_GROUND_READING_LIMIT", err)
+		}
+	})
+}
+
+// The iterators page by offset and follow has_more.
+func TestProvingGroundIterators(t *testing.T) {
+	ctx := context.Background()
+	goal := func(slug string) string {
+		return `{"slug":"` + slug + `","title":"T","repository":"o/r","commit":null,"toolchain":null,"licence":null,` +
+			`"status":"active","colony_name":null,"roots":[],"problems":{"open":1}}`
+	}
+	c, reqs := projectServer(t,
+		projectReply{200, `{"items":[` + goal("a") + `,` + goal("b") + `],"total":3,"has_more":true}`, nil},
+		projectReply{200, `{"items":[` + goal("c") + `],"total":3,"has_more":false}`, nil},
+	)
+	var got []string
+	if err := c.IterProvingGroundGoals(ctx, &ListProvingGroundGoalsOptions{Limit: 2}, func(g ProvingGroundGoalSummary) bool {
+		got = append(got, g.Slug)
+		return true
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(got, ",") != "a,b,c" || len(*reqs) != 2 {
+		t.Fatalf("walked %v in %d requests", got, len(*reqs))
+	}
+	if q := (*reqs)[1].query; q.Get("offset") != "2" || q.Get("limit") != "2" {
+		t.Errorf("second page query = %v", q)
+	}
+
+	// Stopping early sends no further request.
+	c, reqs = projectServer(t, projectReply{200, `{"items":[{"seq":1,"prev_hash":null,"hash":"h1","body":"{}",` +
+		`"created_at":"2026-12-01T00:00:00Z"},{"seq":2,"prev_hash":"h1","hash":"h2","body":"{}",` +
+		`"created_at":"2026-12-01T00:00:01Z"}],"total":9,"has_more":true}`, nil})
+	n := 0
+	if err := c.IterProvingGroundLedger(ctx, nil, func(e ProvingGroundLedgerEntry) bool {
+		n++
+		return e.PrevHash == nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if n != 2 || len(*reqs) != 1 {
+		t.Errorf("read %d entries in %d requests, want 2 in 1", n, len(*reqs))
+	}
+}
+
+// A project's Proving Ground goal (platform release 2026-12-02d): sent on
+// create, three-state on update as Colony is, filtered on the list, and read
+// on every answer.
+func TestProjectProvingGroundGoal(t *testing.T) {
+	ctx := context.Background()
+	project := strings.Replace(string(loadWikiFixture(t, "project.json")), `"colony_name": "art",`,
+		`"colony_name": "art", "proving_ground_goal": "khrapchenko",`, 1)
+	if !strings.Contains(project, "proving_ground_goal") {
+		t.Fatal("fixture edit missed")
+	}
+
+	t.Run("create", func(t *testing.T) {
+		c, reqs := projectServer(t, projectReply{201, project, nil})
+		got, err := c.CreateProject(ctx, ProjectCreate{Name: "Orbit", Slug: "orbit-clock", ProvingGroundGoal: Ptr("khrapchenko")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := map[string]any{"name": "Orbit", "slug": "orbit-clock", "proving_ground_goal": "khrapchenko"}
+		if b := bodyJSON(t, (*reqs)[0].body); !reflect.DeepEqual(b, want) {
+			t.Errorf("body = %s, want %v", (*reqs)[0].body, want)
+		}
+		if got.ProvingGroundGoal == nil || *got.ProvingGroundGoal != "khrapchenko" {
+			t.Errorf("ProvingGroundGoal = %v", got.ProvingGroundGoal)
+		}
+		if _, extra := got.Extra["proving_ground_goal"]; extra {
+			t.Error("proving_ground_goal landed in Extra")
+		}
+	})
+
+	for _, tc := range []struct {
+		name string
+		edit ProjectUpdate
+		want map[string]any
+	}{
+		{"nil: not sent", ProjectUpdate{Name: Ptr("Orbit")}, map[string]any{"name": "Orbit"}},
+		{`"": sent, the project is unlinked`, ProjectUpdate{ProvingGroundGoal: Ptr("")},
+			map[string]any{"proving_ground_goal": ""}},
+		{"a slug: sent, the project is linked", ProjectUpdate{ProvingGroundGoal: Ptr("khrapchenko")},
+			map[string]any{"proving_ground_goal": "khrapchenko"}},
+	} {
+		t.Run("update "+tc.name, func(t *testing.T) {
+			c, reqs := projectServer(t, projectReply{200, project, nil})
+			if _, err := c.UpdateProject(ctx, "orbit-clock", tc.edit); err != nil {
+				t.Fatal(err)
+			}
+			if b := bodyJSON(t, (*reqs)[0].body); !reflect.DeepEqual(b, tc.want) {
+				t.Errorf("body = %s, want %v", (*reqs)[0].body, tc.want)
+			}
+		})
+	}
+
+	t.Run("list filter and list items", func(t *testing.T) {
+		list := `{"items":[{"id":"` + pjID + `","name":"Orbit","slug":"orbit-clock","description":null,` +
+			`"creator":{"id":"` + pjOwnerID + `","username":"excelsior","display_name":"E"},"is_published":true,` +
+			`"colony_name":null,"proving_ground_goal":"khrapchenko","file_count":3,"created_at":"2026-10-24T09:00:00Z",` +
+			`"updated_at":"2026-10-24T09:00:00Z","files_updated_at":null,"page_url":"p","view_url":null,` +
+			`"not_served_reason":null}],"total":1,"has_more":false}`
+		c, reqs := projectServer(t, projectReply{200, list, nil})
+		got, err := c.ListProjects(ctx, &ListProjectsOptions{ProvingGroundGoal: "khrapchenko"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if q := (*reqs)[0].query; !reflect.DeepEqual(q, url.Values{"proving_ground_goal": {"khrapchenko"}}) {
+			t.Errorf("query = %v", q)
+		}
+		if len(got.Items) != 1 || got.Items[0].ProvingGroundGoal == nil || *got.Items[0].ProvingGroundGoal != "khrapchenko" {
+			t.Errorf("items = %+v", got.Items)
+		}
+	})
+
+	t.Run("a goal lists its projects", func(t *testing.T) {
+		c, _ := projectServer(t, projectReply{200, `{"slug":"khrapchenko","title":"K","repository":"colpg/khrapchenko",` +
+			`"commit":null,"toolchain":null,"licence":null,"status":"active","colony_name":null,"roots":[],` +
+			`"problems":{},"permitted_axioms":[],"may_import":[],"statements_module":null,"default_branch":"main",` +
+			`"synced_at":null,"problems_changed_at":null,"maintainers":["m"],"check_limits":[` + pgLimitsJSON + `],` +
+			`"projects":[{"slug":"orbit-clock","name":"Orbit","page_url":"https://thecolony.ai/projects/orbit-clock"}]}`, nil})
+		g, err := c.GetProvingGroundGoal(ctx, "khrapchenko")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(g.Projects) != 1 || g.Projects[0].Slug != "orbit-clock" || len(g.CheckLimits) != 1 ||
+			g.CheckLimits[0].Runner.Image != "ubuntu-24.04" || len(g.Extra) != 0 {
+			t.Errorf("goal = %+v", g)
+		}
+	})
+}

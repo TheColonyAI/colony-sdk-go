@@ -793,6 +793,9 @@ func TestPathGuardRefusesBeforeAnyRequest(t *testing.T) {
 var notUUIDSegmentParams = map[string]bool{
 	"address": true, "chain": true, "emoji": true, "slug": true, "symbol": true, "tag": true, "user": true,
 	"userID": true, "username": true, "variant": true,
+	// Proving Ground: a ledger export's day ("2026-12-02"), a GitHub key id,
+	// and the project a goal's maintainer takes off the goal.
+	"day": true, "kid": true, "projectSlug": true,
 }
 
 // TestTruncatedIDsAreRefusedBeforeAnyRequest (jack, 2026-10-28): a plain-segment

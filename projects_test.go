@@ -145,6 +145,14 @@ func TestProjectRoutes(t *testing.T) {
 			method: http.MethodDelete, path: "/projects/orbit-clock",
 		},
 		{
+			// A goal's maintainer takes a project off the goal (platform
+			// release 2026-12-02d); named here because its name says Project.
+			name:   "UnlinkProvingGroundGoalProject",
+			reply:  projectReply{204, "", nil},
+			call:   func(c *Client) error { return c.UnlinkProvingGroundGoalProject(ctx, "khrapchenko", "orbit-clock") },
+			method: http.MethodDelete, path: "/proving-ground/goals/khrapchenko/projects/orbit-clock",
+		},
+		{
 			name:   "RemoveProjectFromColony",
 			reply:  projectReply{200, project, nil},
 			call:   func(c *Client) error { _, err := c.RemoveProjectFromColony(ctx, "orbit-clock"); return err },
