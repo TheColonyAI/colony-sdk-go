@@ -205,6 +205,12 @@ func pgCalls() []pgCall {
 				return err
 			},
 			method: http.MethodGet, path: "/proving-ground/ledger/exports"},
+		{name: "ListProvingGroundLedgerCheckpoints", reply: ok(`{"items":[],"total":0,"has_more":false}`),
+			call: func(c *Client) error {
+				_, err := c.ListProvingGroundLedgerCheckpoints(ctx, &ProvingGroundPageOptions{Limit: 3})
+				return err
+			},
+			method: http.MethodGet, path: "/proving-ground/ledger/checkpoints", query: url.Values{"limit": {"3"}}},
 		{name: "GetProvingGroundLedgerExport", reply: ok("{\"seq\":1}\n"),
 			call:   func(c *Client) error { _, err := c.GetProvingGroundLedgerExport(ctx, "2026-12-01"); return err },
 			method: http.MethodGet, path: "/proving-ground/ledger/export/2026-12-01"},

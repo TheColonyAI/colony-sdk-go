@@ -614,6 +614,13 @@ var schemaBindings = []schemaBinding{
 	{schema: "LedgerEntryOut", goType: ProvingGroundLedgerEntry{}},
 	{op: "GET /api/v1/proving-ground/ledger/exports", goType: ProvingGroundLedgerExports{}},
 	{schema: "ExportDayOut", goType: ProvingGroundExportDay{}},
+	{schema: "NotarisationRecordOut", goType: ProvingGroundNotarisationRecord{}},
+	{schema: "LedgerCheckpointOut", goType: ProvingGroundLedgerCheckpoint{}},
+	{
+		op: "GET /api/v1/proving-ground/ledger/checkpoints", goType: PaginatedList[ProvingGroundLedgerCheckpoint]{},
+		elsewhere: []string{"next_cursor"},
+		notes:     "the BASE shape: has_more, items, total. Offset-paged.",
+	},
 	{op: "GET /api/v1/proving-ground/goals/{slug}/events", goType: ProvingGroundGoalEvents{}},
 	{schema: "GoalEventOut", goType: ProvingGroundGoalEvent{}},
 	{op: "PATCH /api/v1/proving-ground/goals/{slug}", goType: ProvingGroundChange{}},

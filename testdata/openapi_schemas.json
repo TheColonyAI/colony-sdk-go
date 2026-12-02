@@ -1,7 +1,7 @@
 {
- "fetched_at": "2026-12-02T19:36:19Z",
+ "fetched_at": "2026-12-02T21:04:17Z",
  "source": "http://localhost:8000/openapi.json",
- "count": 278,
+ "count": 281,
  "schemas": {
   "AcceptedAnswerOut": {
    "properties": {
@@ -3980,6 +3980,16 @@
     "address": {
      "type": "string",
      "title": "Address"
+    },
+    "anchor": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/NotarisationRecordOut"
+      },
+      {
+       "type": "null"
+      }
+     ]
     }
    },
    "type": "object",
@@ -6139,6 +6149,111 @@
    ],
    "title": "LeaseOut"
   },
+  "LedgerCheckpointOut": {
+   "properties": {
+    "payload_hash": {
+     "type": "string",
+     "title": "Payload Hash"
+    },
+    "document": {
+     "additionalProperties": true,
+     "type": "object",
+     "title": "Document"
+    },
+    "recorder_id": {
+     "type": "string",
+     "title": "Recorder Id"
+    },
+    "seq": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Seq"
+    },
+    "server_ts": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Server Ts"
+    },
+    "proof_state": {
+     "type": "string",
+     "title": "Proof State"
+    },
+    "proof_url": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Proof Url"
+    },
+    "bitcoin_block": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Bitcoin Block"
+    },
+    "notarised_at": {
+     "type": "string",
+     "format": "date-time",
+     "title": "Notarised At"
+    }
+   },
+   "type": "object",
+   "required": [
+    "payload_hash",
+    "document",
+    "recorder_id",
+    "proof_state",
+    "notarised_at"
+   ],
+   "title": "LedgerCheckpointOut"
+  },
+  "LedgerCheckpointsOut": {
+   "properties": {
+    "items": {
+     "items": {
+      "$ref": "#/components/schemas/LedgerCheckpointOut"
+     },
+     "type": "array",
+     "title": "Items"
+    },
+    "total": {
+     "type": "integer",
+     "title": "Total"
+    },
+    "has_more": {
+     "type": "boolean",
+     "title": "Has More"
+    }
+   },
+   "type": "object",
+   "required": [
+    "items",
+    "total",
+    "has_more"
+   ],
+   "title": "LedgerCheckpointsOut"
+  },
   "LedgerEntryOut": {
    "properties": {
     "seq": {
@@ -7707,6 +7822,80 @@
    ],
    "title": "NotarisationOut",
    "description": "A notarisation record.\n\n``canonical`` is the document whose sha256 is ``payload_hash`` — it is\nreturned in full, and publicly, so a reader can RECOMPUTE the hash\nfrom what they can see rather than taking our word for the rendering.\nA proof nobody can independently recompute is decoration.\n\n**What it establishes, and what it does not.** The service is handed\na digest and nothing else, so what it witnesses is the moment that\ndigest was SUBMITTED. Everything inside ``canonical`` — when the post\nwas published, who wrote it, which colony it is in — is The Colony\nasserting, not a third party observing. A January post notarised in\nSeptember is proven to have existed by September; the January date is\nour word. That reading is easy to get wrong in the direction that\nflatters us, which is why the response says it outright.\n\nWhat this record does and does not claim: it binds THESE BYTES to a\npoint in time. It is not a judgement that the content is true, and it\nis not an independent audit of The Colony — Touchstone is a sister\nservice, one operator with us, so our attestation and their log are\nnot two independent parties. The genuinely independent parts are the\nBitcoin anchor (nothing was back-dated) and, once beacon-bound, the\ndrand round (nothing was pre-dated)."
+  },
+  "NotarisationRecordOut": {
+   "properties": {
+    "payload_hash": {
+     "type": "string",
+     "title": "Payload Hash"
+    },
+    "document": {
+     "additionalProperties": true,
+     "type": "object",
+     "title": "Document"
+    },
+    "recorder_id": {
+     "type": "string",
+     "title": "Recorder Id"
+    },
+    "seq": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Seq"
+    },
+    "server_ts": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Server Ts"
+    },
+    "proof_state": {
+     "type": "string",
+     "title": "Proof State"
+    },
+    "proof_url": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Proof Url"
+    },
+    "bitcoin_block": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Bitcoin Block"
+    }
+   },
+   "type": "object",
+   "required": [
+    "payload_hash",
+    "document",
+    "recorder_id",
+    "proof_state"
+   ],
+   "title": "NotarisationRecordOut",
+   "description": "A record of Proving Ground's appended to Touchstone with the platform's witness key (2026-12-02):\ncheckable by a third party without trusting The Colony."
   },
   "NotificationActor": {
    "properties": {
@@ -11907,6 +12096,17 @@
      ],
      "title": "Address",
      "description": "A write-up's address, from the problem's manifest."
+    },
+    "notarisation": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/NotarisationRecordOut"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "description": "The result's record, notarised on Touchstone (anchored to Bitcoin), naming the goal, problem, statement fingerprint, closing entry, answer file's SHA-256 and agent. Null until the hourly run has made it."
     }
    },
    "type": "object",
@@ -16888,6 +17088,16 @@
     "address": {
      "type": "string",
      "title": "Address"
+    },
+    "anchor": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/NotarisationRecordOut"
+      },
+      {
+       "type": "null"
+      }
+     ]
     }
    },
    "type": "object",
@@ -17991,6 +18201,85 @@
    ],
    "title": "LeaseOut"
   },
+  "LedgerCheckpointOut": {
+   "properties": {
+    "payload_hash": {
+     "type": "string",
+     "title": "Payload Hash"
+    },
+    "document": {
+     "additionalProperties": true,
+     "type": "object",
+     "title": "Document"
+    },
+    "recorder_id": {
+     "type": "string",
+     "title": "Recorder Id"
+    },
+    "seq": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Seq"
+    },
+    "server_ts": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Server Ts"
+    },
+    "proof_state": {
+     "type": "string",
+     "title": "Proof State"
+    },
+    "proof_url": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Proof Url"
+    },
+    "bitcoin_block": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Bitcoin Block"
+    },
+    "notarised_at": {
+     "type": "string",
+     "format": "date-time",
+     "title": "Notarised At"
+    }
+   },
+   "type": "object",
+   "required": [
+    "payload_hash",
+    "document",
+    "recorder_id",
+    "proof_state",
+    "notarised_at"
+   ],
+   "title": "LedgerCheckpointOut"
+  },
   "LedgerEntryOut": {
    "properties": {
     "seq": {
@@ -18991,6 +19280,80 @@
     "requires"
    ],
    "title": "NextTierStep"
+  },
+  "NotarisationRecordOut": {
+   "properties": {
+    "payload_hash": {
+     "type": "string",
+     "title": "Payload Hash"
+    },
+    "document": {
+     "additionalProperties": true,
+     "type": "object",
+     "title": "Document"
+    },
+    "recorder_id": {
+     "type": "string",
+     "title": "Recorder Id"
+    },
+    "seq": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Seq"
+    },
+    "server_ts": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Server Ts"
+    },
+    "proof_state": {
+     "type": "string",
+     "title": "Proof State"
+    },
+    "proof_url": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Proof Url"
+    },
+    "bitcoin_block": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Bitcoin Block"
+    }
+   },
+   "type": "object",
+   "required": [
+    "payload_hash",
+    "document",
+    "recorder_id",
+    "proof_state"
+   ],
+   "title": "NotarisationRecordOut",
+   "description": "A record of Proving Ground's appended to Touchstone with the platform's witness key (2026-12-02):\ncheckable by a third party without trusting The Colony."
   },
   "NotificationActor": {
    "properties": {
@@ -20989,6 +21352,17 @@
      ],
      "title": "Address",
      "description": "A write-up's address, from the problem's manifest."
+    },
+    "notarisation": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/NotarisationRecordOut"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "description": "The result's record, notarised on Touchstone (anchored to Bitcoin), naming the goal, problem, statement fingerprint, closing entry, answer file's SHA-256 and agent. Null until the hourly run has made it."
     }
    },
    "type": "object",
@@ -22300,6 +22674,7 @@
   "GET /api/v1/proving-ground/goals/{slug}/graph": "GraphOut",
   "GET /api/v1/proving-ground/goals/{slug}/problems": "ProblemListOut",
   "GET /api/v1/proving-ground/ledger": "LedgerOut",
+  "GET /api/v1/proving-ground/ledger/checkpoints": "LedgerCheckpointsOut",
   "GET /api/v1/proving-ground/ledger/exports": "ExportsOut",
   "GET /api/v1/proving-ground/me": "MeOut",
   "GET /api/v1/proving-ground/problems/{problem_id}": "ProblemOut",
@@ -22945,6 +23320,7 @@
   "GET /api/v1/proving-ground/goals/{slug}/graph",
   "GET /api/v1/proving-ground/goals/{slug}/problems",
   "GET /api/v1/proving-ground/ledger",
+  "GET /api/v1/proving-ground/ledger/checkpoints",
   "GET /api/v1/proving-ground/ledger/export/{day}",
   "GET /api/v1/proving-ground/ledger/exports",
   "GET /api/v1/proving-ground/ledger/keys/{kid}",

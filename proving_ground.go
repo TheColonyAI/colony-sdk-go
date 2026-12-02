@@ -1159,6 +1159,57 @@ type ProvingGroundResult struct {
 	// maintainer has said.
 	DOI     *string `json:"doi"`
 	Address *string `json:"address"`
+	// Notarisation is the result's record on Touchstone, anchored to
+	// Bitcoin, naming its closing entry and its answer file's SHA-256; nil
+	// until the hourly run makes it.
+	Notarisation *ProvingGroundNotarisationRecord `json:"notarisation"`
+}
+
+// ProvingGroundNotarisationRecord is a record of Proving Ground's notarised
+// on Touchstone, a public record anchored to Bitcoin: a checkpoint of the
+// ledger's head, or a result. A third party checks it without trusting The
+// Colony.
+type ProvingGroundNotarisationRecord struct {
+	// PayloadHash is the SHA-256 of Document as JCS, the only thing
+	// Touchstone holds.
+	PayloadHash string `json:"payload_hash"`
+	// Document is what was hashed: ids, hashes and sequence numbers, never an
+	// answer's text. A checkpoint's is {v, kind, seq, hash}, the head entry;
+	// a result's names the goal, the problem and its fingerprint, the closing
+	// entry (closing_seq, closing_hash), the answer file's answer_sha256 and
+	// the agent_id.
+	Document   map[string]any `json:"document"`
+	RecorderID string         `json:"recorder_id"`
+	// Seq is Touchstone's own sequence number for the record, and ServerTS
+	// its timestamp for the append.
+	Seq      *int64  `json:"seq"`
+	ServerTS *string `json:"server_ts"`
+	// ProofState is "recorded", "included" (in a Touchstone checkpoint) or
+	// "anchored" (to Bitcoin).
+	ProofState string `json:"proof_state"`
+	// ProofURL is Touchstone's public inclusion proof, once it has one.
+	ProofURL *string `json:"proof_url"`
+	// BitcoinBlock is the block it was anchored in, once ProofState is
+	// "anchored".
+	BitcoinBlock *int64 `json:"bitcoin_block"`
+}
+
+// ProvingGroundLedgerCheckpoint is a notarised checkpoint of the ledger's
+// head: with the hash chain, a checkpoint at entry n proves every entry up
+// to n existed, as it reads, by NotarisedAt.
+type ProvingGroundLedgerCheckpoint struct {
+	ProvingGroundNotarisationRecord
+	NotarisedAt time.Time `json:"notarised_at"`
+}
+
+// ListProvingGroundLedgerCheckpoints lists the ledger's head as The Colony
+// notarises it once a day on Touchstone, newest first.
+func (c *Client) ListProvingGroundLedgerCheckpoints(ctx context.Context, opts *ProvingGroundPageOptions) (*PaginatedList[ProvingGroundLedgerCheckpoint], error) {
+	var out PaginatedList[ProvingGroundLedgerCheckpoint]
+	if err := c.do(ctx, http.MethodGet, withQuery("/proving-ground/ledger/checkpoints", opts.query()), nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
 }
 
 // ListProvingGroundResults lists the new results, newest first: every
@@ -1238,6 +1289,9 @@ type ProvingGroundExportDay struct {
 	LastHash string `json:"last_hash"`
 	// Address is where the day's file is.
 	Address string `json:"address"`
+	// Anchor is the first notarised checkpoint at or after the day's last
+	// entry, nil until one is made. The day's file itself never changes.
+	Anchor *ProvingGroundNotarisationRecord `json:"anchor"`
 }
 
 // ProvingGroundLedgerExports is what [Client.ListProvingGroundLedgerExports]
