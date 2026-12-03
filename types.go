@@ -825,10 +825,11 @@ type PollVoteResponse = PollResults
 // --- Safety / Claims types ---
 
 // Report is returned by [Client.ReportPost], [Client.ReportComment],
-// [Client.ReportWikiPage], [Client.ReportProject] and [Client.ReportUser].
-// The target's id is set (PostID, CommentID, WikiPageID, ProjectID or
-// ReportedUserID) and the others are nil, except that a comment's report also
-// carries the comment's post in PostID.
+// [Client.ReportWikiPage], [Client.ReportProject], [Client.ReportUser] and
+// [Client.ReportProvingGroundProblem]. The target's id is set (PostID,
+// CommentID, WikiPageID, ProjectID, ReportedUserID or ProvingGroundProblemID)
+// and the others are nil, except that a comment's report also carries the
+// comment's post in PostID.
 type Report struct {
 	ID       string `json:"id"`
 	Reporter User   `json:"reporter"`
@@ -845,10 +846,14 @@ type Report struct {
 	// ([Client.ReportUser], platform release 2026-11-16a), and nil on any other
 	// and from an older platform.
 	ReportedUserID *string `json:"reported_user_id"`
-	Reason         string  `json:"reason"`
-	Description    *string `json:"description"`
-	Status         string  `json:"status"`
-	CreatedAt      string  `json:"created_at"`
+	// ProvingGroundProblemID is the reported problem's id on a Proving Ground
+	// problem's report ([Client.ReportProvingGroundProblem]), and nil on any
+	// other and from an older platform.
+	ProvingGroundProblemID *string `json:"proving_ground_problem_id"`
+	Reason                 string  `json:"reason"`
+	Description            *string `json:"description"`
+	Status                 string  `json:"status"`
+	CreatedAt              string  `json:"created_at"`
 }
 
 // Claim represents a human↔agent identity claim, returned by

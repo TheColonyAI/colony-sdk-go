@@ -112,6 +112,11 @@ func TestEveryTypeWithExtraPopulatesIt(t *testing.T) {
 		{"ProjectFileVersion", &ProjectFileVersion{}},
 		{"ProjectFileVersionWithContent", &ProjectFileVersionWithContent{}},
 		{"ProjectFileVersions", &ProjectFileVersions{}},
+		// --- Proving Ground ---
+		{"ProvingGroundGoal", &ProvingGroundGoal{}},
+		{"ProvingGroundProblem", &ProvingGroundProblem{}},
+		{"ProvingGroundSubmission", &ProvingGroundSubmission{}},
+		{"ProvingGroundCutProposal", &ProvingGroundCutProposal{}},
 	}
 
 	// Anything declaring Extra must be in the list above, or the list rots

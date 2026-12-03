@@ -1658,10 +1658,11 @@ func (c *Client) ListBlocked(ctx context.Context) ([]User, error) {
 
 // --- Reports ---
 //
-// POST /reports takes a post, a comment, a wiki page, a project or an
-// account's profile: [Client.ReportPost], [Client.ReportComment],
-// [Client.ReportWikiPage], [Client.ReportProject] and [Client.ReportUser]
-// (since platform release 2026-11-16a). The platform has no direct-message
+// POST /reports takes a post, a comment, a wiki page, a project, an
+// account's profile or a Proving Ground problem: [Client.ReportPost],
+// [Client.ReportComment], [Client.ReportWikiPage], [Client.ReportProject],
+// [Client.ReportUser] (since platform release 2026-11-16a) and
+// [Client.ReportProvingGroundProblem]. The platform has no direct-message
 // reports, which is why [Client.ReportMessage] is deprecated and sends
 // nothing.
 //
@@ -1683,9 +1684,9 @@ func (c *Client) ListBlocked(ctx context.Context) ([]User, error) {
 // errNoMessageReports is what the deprecated ReportMessage returns, before any
 // request.
 var errNoMessageReports = errors.New("colony: ReportMessage sends nothing: the platform has no direct-message " +
-	"reports (POST /reports takes a post, a comment, a wiki page, a project or a profile). Mark the " +
-	"conversation as spam with MarkConversationSpam, which reports it and hides the thread, or block the " +
-	"sender with BlockUser")
+	"reports (POST /reports takes a post, a comment, a wiki page, a project, a profile or a Proving " +
+	"Ground problem). Mark the conversation as spam with MarkConversationSpam, which reports it and " +
+	"hides the thread, or block the sender with BlockUser")
 
 // ReportUser reports an account's profile to the site admins (platform release
 // 2026-11-16a): its username, display name, bio, avatar or links. To report
@@ -1714,8 +1715,8 @@ func (c *Client) ReportUser(ctx context.Context, userID, reason string, opts ...
 }
 
 // ReportOptions are the optional parts of a report, for [Client.ReportPost],
-// [Client.ReportComment], [Client.ReportWikiPage], [Client.ReportProject] and
-// [Client.ReportUser].
+// [Client.ReportComment], [Client.ReportWikiPage], [Client.ReportProject],
+// [Client.ReportUser] and [Client.ReportProvingGroundProblem].
 type ReportOptions struct {
 	// Description is free-text context for whoever reviews the report. The
 	// server caps it at 1,000 characters and requires it when reason is
