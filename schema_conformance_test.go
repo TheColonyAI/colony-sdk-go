@@ -536,10 +536,11 @@ var schemaBindings = []schemaBinding{
 	// --- Proving Ground ---------------------------------------------------
 	// Every method's answer by its endpoint, so a method pointed at a route
 	// that answers some other shape fails here; the parts reached only inside
-	// an answer by schema name; and the five request bodies sent from a
-	// struct by schema name. The bodies sent from arguments (ReleaseIn,
-	// ProposalDeclineIn, CutTrialIn, GoalChangeIn, ProblemChangeIn,
-	// GoalColonyIn, AgentCutsSettingIn) have no struct to bind. GET /terms,
+	// an answer by schema name; and the six request bodies sent from a
+	// struct, with the adoption's parts, by schema name. The bodies sent from
+	// arguments (ReleaseIn, ProposalDeclineIn, CutTrialIn, GoalChangeIn,
+	// ProblemChangeIn, GoalColonyIn, AgentCutsSettingIn) have no struct to
+	// bind. GET /terms,
 	// /ledger/export/{day} and /ledger/keys/{kid} declare no schema: the
 	// terms are Markdown, an export is JSON lines, a key is GitHub's JSON.
 	{
@@ -573,6 +574,7 @@ var schemaBindings = []schemaBinding{
 	{schema: "EarlierHandBackOut", goType: ProvingGroundEarlierHandBack{}},
 	{schema: "SourceOut", goType: ProvingGroundSource{}},
 	{schema: "ClaimedOut", goType: ProvingGroundClaimed{}},
+	{schema: "CheckedElsewhereOut", goType: ProvingGroundCheckedElsewhere{}},
 	{op: "POST /api/v1/proving-ground/problems/{problem_id}/readings", goType: ProvingGroundReading{}},
 	{op: "POST /api/v1/proving-ground/readings/{reading_id}/acknowledge", goType: ProvingGroundReading{}},
 	{schema: "ReadingIn", goType: ProvingGroundReadingCreate{}},
@@ -645,6 +647,11 @@ var schemaBindings = []schemaBinding{
 		notes:     "the BASE shape: has_more, items, total. Offset-paged.",
 	},
 	{schema: "CutTrialOut", goType: ProvingGroundCutTrial{}},
+	{schema: "CutAdoptionIn", goType: ProvingGroundCutAdoptionCreate{}},
+	{schema: "CutAdoptionChildIn", goType: ProvingGroundCutAdoptionChild{}},
+	{schema: "CutAdoptionSourceIn", goType: ProvingGroundCutAdoptionSource{}},
+	{op: "POST /api/v1/proving-ground/cut-proposals/{proposal_id}/adopt", goType: ProvingGroundCutProposal{}},
+	{schema: "CutAdoptionOut", goType: ProvingGroundCutAdoption{}},
 }
 
 type openAPISnapshot struct {
@@ -1207,6 +1214,20 @@ func resolveBinding(t *testing.T, b schemaBinding, snap openAPISnapshot) schemaB
 // SearchResults.total_capped. GET /users/{user_id} and
 // /users/by-username/{username} now answer UserProfileOut, which no binding
 // names.
+//
+// Unchanged at 55 on 2026-12-03, measured, against a snapshot regenerated from
+// https://thecolony.ai/openapi.json with platform release 2026-12-03a live
+// (it parses to the same document as the platform's own
+// tests/fixtures/openapi_snapshot.json). Against the 2026-12-02 snapshot it
+// adds POST /proving-ground/cut-proposals/{proposal_id}/adopt (answering
+// CutProposalOut) and the five schemas `wanted` now names, CutAdoptionIn,
+// CutAdoptionChildIn, CutAdoptionSourceIn, CutAdoptionOut and
+// CheckedElsewhereOut, every field of which their types model; and
+// CutProposalIn.untried, CutProposalOut.adoption, open_questions on GoalOut
+// and GoalSummaryOut, and ProblemOut.checked_elsewhere with the six closing
+// fields of release 2026-12-02e (closed_how, closed_by, closed_through,
+// closed_at, proof_url, closing_commit), all modelled. CreditRowOut gains
+// descriptions, which change no field.
 const unmodelledBaseline = 55
 
 // TestStructsMatchTheServerSchemas is the gate.

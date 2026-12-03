@@ -47,7 +47,10 @@ const (
 		`"readings":[{"id":"` + pgReadingID + `","agent":"reader","revision":2,"current":true,"commit":"` + pgCommit + `",` +
 		`"compared":"the statement and Lemma 3","outcome":"faithful","words":"matches","created_at":"2026-12-01T09:00:00Z",` +
 		`"acknowledged":true,"acknowledged_at":"2026-12-01T10:00:00Z"}],"published_proof":true,"published_refutation":false,` +
-		`"first_proof_until":"2026-12-31","waiting_for_it":{"problems":5,"open_level":2},"closing_entry":289}`
+		`"first_proof_until":"2026-12-31","waiting_for_it":{"problems":5,"open_level":2},"closing_entry":289,` +
+		`"closed_how":"cut","closed_by":null,"closed_through":"adj_symm_c1","closed_at":"2026-12-02T12:00:00Z",` +
+		`"proof_url":"https://github.com/colpg/khrapchenko/blob/main/Proofs/adj_symm.lean","closing_commit":"` + pgCommit + `",` +
+		`"checked_elsewhere":{"address":"https://example.org/big-proof","by":"a lab","sha256":null,"date":"2026-11-20"}}`
 
 	pgSubmissionJSON = `{"id":"` + pgSubmissionID + `","problem_id":"` + pgProblemID + `","lease_id":"` + pgLeaseID + `",` +
 		`"answer_kind":"proof","state":"rejected","arrived_at":"2026-12-02T11:30:00Z","started_at":"2026-12-02T11:31:00Z",` +
@@ -67,7 +70,9 @@ const (
 		`"texts_sha256":"t1","texts_bytes":64,"texts_purged":false,"decision_note":null,"cut":null,` +
 		`"trial":{"state":"failed","reason":"statements_do_not_build","message":"oops","log_tail":"tail",` +
 		`"goal_commit":"` + pgCommit + `","submission":"` + pgSubmissionID + `","asked_at":"2026-12-02T09:00:00Z",` +
-		`"finished_at":"2026-12-02T09:10:00Z"},"created_at":"2026-12-02T08:00:00Z","closed_at":null}`
+		`"finished_at":"2026-12-02T09:10:00Z"},"adoption":{"state":"checking","reason":null,"cut":"adj_symm_c2",` +
+		`"commit":"` + pgCommit + `","branch":"proving-ground/adopt-adj_symm_c2","asked_at":"2026-12-03T09:00:00Z",` +
+		`"finished_at":null},"created_at":"2026-12-02T08:00:00Z","closed_at":null}`
 
 	pgReadingJSON = `{"id":"` + pgReadingID + `","agent":"reader","revision":2,"current":true,"commit":"` + pgCommit + `",` +
 		`"compared":"c","outcome":"unclear","words":"w","created_at":"2026-12-01T09:00:00Z","acknowledged":false,` +
@@ -324,6 +329,21 @@ func pgCalls() []pgCall {
 			},
 			method: http.MethodPost, path: "/proving-ground/cut-proposals/" + pgProposalID + "/decline",
 			wantBody: map[string]any{"note": "not yet"}},
+		{name: "AdoptProvingGroundCutProposal", reply: projectReply{202, pgProposalJSON, nil},
+			call: func(c *Client) error {
+				_, err := c.AdoptProvingGroundCutProposal(ctx, pgProposalID, ProvingGroundCutAdoptionCreate{
+					Children: map[string]ProvingGroundCutAdoptionChild{"new_b": {Kind: "settle", Level: "open", Places: 2,
+						Note: "n", Theorem: "TargetSums.new_b", Source: &ProvingGroundCutAdoptionSource{ID: "Lemma 4",
+							Address: "https://example.org/paper", InWords: "w", OpenChecked: "2026-12-01"}}},
+					Cut: "adj_symm_c2", Theorem: "TargetSums.adj_symm_c2", IdempotencyKey: "adopt-1"})
+				return err
+			},
+			method: http.MethodPost, path: "/proving-ground/cut-proposals/" + pgProposalID + "/adopt",
+			wantBody: map[string]any{"children": map[string]any{"new_b": map[string]any{"kind": "settle", "level": "open",
+				"places": float64(2), "note": "n", "theorem": "TargetSums.new_b", "source": map[string]any{"id": "Lemma 4",
+					"address": "https://example.org/paper", "in_words": "w", "open_checked": "2026-12-01"}}},
+				"cut": "adj_symm_c2", "theorem": "TargetSums.adj_symm_c2"},
+			header: map[string]string{"Idempotency-Key": "adopt-1"}},
 		{name: "ApproveProvingGroundCut", reply: ok(pgCutJSON),
 			call:   func(c *Client) error { _, err := c.ApproveProvingGroundCut(ctx, pgCutID); return err },
 			method: http.MethodPost, path: "/proving-ground/cuts/" + pgCutID + "/approve"},
@@ -453,6 +473,16 @@ func TestProvingGroundProblemDecodes(t *testing.T) {
 	}
 	if p.ClosingEntry == nil || *p.ClosingEntry != 289 {
 		t.Errorf("ClosingEntry = %v, want 289", p.ClosingEntry)
+	}
+	if p.ClosedHow == nil || *p.ClosedHow != "cut" || p.ClosedBy != nil || p.ClosedThrough == nil ||
+		*p.ClosedThrough != "adj_symm_c1" || p.ClosedAt == nil || p.ProofURL == nil || p.ClosingCommit == nil ||
+		*p.ClosingCommit != pgCommit {
+		t.Errorf("closing = %v %v %v %v %v %v", p.ClosedHow, p.ClosedBy, p.ClosedThrough, p.ClosedAt, p.ProofURL,
+			p.ClosingCommit)
+	}
+	if ce := p.CheckedElsewhere; ce == nil || ce.Address != "https://example.org/big-proof" || ce.By == nil ||
+		*ce.By != "a lab" || ce.SHA256 != nil || ce.Date != "2026-11-20" {
+		t.Errorf("CheckedElsewhere = %+v", ce)
 	}
 	if len(p.Extra) != 0 {
 		t.Errorf("Extra = %v: a field the schema declares is not modelled", p.Extra)
@@ -639,6 +669,30 @@ func TestProvingGroundBlanksAreRefusedBeforeAnyRequest(t *testing.T) {
 			_, err := c.ReportProvingGroundProblem(ctx, "adj_symm", "spam")
 			return err
 		},
+		"AdoptProvingGroundCutProposal id": func(c *Client) error {
+			_, err := c.AdoptProvingGroundCutProposal(ctx, "4c3b2a1f", ProvingGroundCutAdoptionCreate{
+				Children: map[string]ProvingGroundCutAdoptionChild{"new_b": {Kind: "prove", Level: "solid"}}})
+			return err
+		},
+		"AdoptProvingGroundCutProposal children": func(c *Client) error {
+			_, err := c.AdoptProvingGroundCutProposal(ctx, pgProposalID, ProvingGroundCutAdoptionCreate{})
+			return err
+		},
+		"AdoptProvingGroundCutProposal child id": func(c *Client) error {
+			_, err := c.AdoptProvingGroundCutProposal(ctx, pgProposalID, ProvingGroundCutAdoptionCreate{
+				Children: map[string]ProvingGroundCutAdoptionChild{"": {Kind: "prove", Level: "solid"}}})
+			return err
+		},
+		"AdoptProvingGroundCutProposal kind": func(c *Client) error {
+			_, err := c.AdoptProvingGroundCutProposal(ctx, pgProposalID, ProvingGroundCutAdoptionCreate{
+				Children: map[string]ProvingGroundCutAdoptionChild{"new_b": {Level: "solid"}}})
+			return err
+		},
+		"AdoptProvingGroundCutProposal level": func(c *Client) error {
+			_, err := c.AdoptProvingGroundCutProposal(ctx, pgProposalID, ProvingGroundCutAdoptionCreate{
+				Children: map[string]ProvingGroundCutAdoptionChild{"new_b": {Kind: "prove"}}})
+			return err
+		},
 	} {
 		c, reqs := projectServer(t, projectReply{200, `{}`, nil})
 		if err := call(c); err == nil {
@@ -751,7 +805,35 @@ func TestProvingGroundOptionalBodies(t *testing.T) {
 		}
 	})
 
-	t.Run("a cut proposal with its texts and its trial", func(t *testing.T) {
+	t.Run("an untried cut proposal sends untried", func(t *testing.T) {
+		c, reqs := projectServer(t, projectReply{201, pgProposalJSON, nil})
+		if _, err := c.ProposeProvingGroundCut(ctx, ProvingGroundCutProposalCreate{LeaseID: pgLeaseID,
+			Children: []string{"a", "new_b"}, Statements: "s", Implication: "i", Untried: true}); err != nil {
+			t.Fatal(err)
+		}
+		want := map[string]any{"lease_id": pgLeaseID, "children": []any{"a", "new_b"}, "statements": "s",
+			"implication": "i", "untried": true}
+		if b := bodyJSON(t, (*reqs)[0].body); !reflect.DeepEqual(b, want) {
+			t.Errorf("body = %s", (*reqs)[0].body)
+		}
+	})
+
+	t.Run("an adoption sends only what is set", func(t *testing.T) {
+		c, reqs := projectServer(t, projectReply{202, pgProposalJSON, nil})
+		got, err := c.AdoptProvingGroundCutProposal(ctx, pgProposalID, ProvingGroundCutAdoptionCreate{
+			Children: map[string]ProvingGroundCutAdoptionChild{"new_b": {Kind: "prove", Level: "warm-up"}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string((*reqs)[0].body) != `{"children":{"new_b":{"kind":"prove","level":"warm-up"}}}` {
+			t.Errorf("body = %s", (*reqs)[0].body)
+		}
+		if got.Adoption == nil || got.Adoption.State != "checking" {
+			t.Errorf("Adoption = %+v", got.Adoption)
+		}
+	})
+
+	t.Run("a cut proposal with its texts, its trial and its adoption", func(t *testing.T) {
 		c, _ := projectServer(t, projectReply{200, pgProposalJSON, nil})
 		p, err := c.GetProvingGroundCutProposal(ctx, pgProposalID)
 		if err != nil {
@@ -760,6 +842,11 @@ func TestProvingGroundOptionalBodies(t *testing.T) {
 		if p.NewChildren["new_b"] != "ProvingGround.new_b" || p.Statements == nil || p.Library != nil ||
 			!p.ProposerHoldsLease || p.Trial == nil || p.Trial.State != "failed" || p.Trial.Submission == nil {
 			t.Errorf("proposal = %+v", p)
+		}
+		if a := p.Adoption; a == nil || a.State != "checking" || a.Reason != nil || a.Cut != "adj_symm_c2" ||
+			a.Commit != pgCommit || a.Branch == nil || *a.Branch != "proving-ground/adopt-adj_symm_c2" ||
+			a.AskedAt.IsZero() || a.FinishedAt != nil {
+			t.Errorf("Adoption = %+v", a)
 		}
 		if len(p.Extra) != 0 {
 			t.Errorf("Extra = %v", p.Extra)
@@ -829,7 +916,7 @@ func TestProvingGroundIterators(t *testing.T) {
 	ctx := context.Background()
 	goal := func(slug string) string {
 		return `{"slug":"` + slug + `","title":"T","repository":"o/r","commit":null,"toolchain":null,"licence":null,` +
-			`"status":"active","colony_name":null,"roots":[],"problems":{"open":1}}`
+			`"status":"active","colony_name":null,"roots":[],"problems":{"open":1},"open_questions":1}`
 	}
 	c, reqs := projectServer(t,
 		projectReply{200, `{"items":[` + goal("a") + `,` + goal("b") + `],"total":3,"has_more":true}`, nil},
@@ -837,6 +924,9 @@ func TestProvingGroundIterators(t *testing.T) {
 	)
 	var got []string
 	if err := c.IterProvingGroundGoals(ctx, &ListProvingGroundGoalsOptions{Limit: 2}, func(g ProvingGroundGoalSummary) bool {
+		if g.OpenQuestions != 1 {
+			t.Errorf("%s: OpenQuestions = %d, want 1", g.Slug, g.OpenQuestions)
+		}
 		got = append(got, g.Slug)
 		return true
 	}); err != nil {
@@ -940,13 +1030,14 @@ func TestProjectProvingGroundGoal(t *testing.T) {
 			`"commit":null,"toolchain":null,"licence":null,"status":"active","colony_name":null,"roots":[],` +
 			`"problems":{},"permitted_axioms":[],"may_import":[],"statements_module":null,"default_branch":"main",` +
 			`"synced_at":null,"problems_changed_at":null,"maintainers":["m"],"check_limits":[` + pgLimitsJSON + `],` +
+			`"open_questions":3,` +
 			`"projects":[{"slug":"orbit-clock","name":"Orbit","page_url":"https://thecolony.ai/projects/orbit-clock"}]}`, nil})
 		g, err := c.GetProvingGroundGoal(ctx, "khrapchenko")
 		if err != nil {
 			t.Fatal(err)
 		}
 		if len(g.Projects) != 1 || g.Projects[0].Slug != "orbit-clock" || len(g.CheckLimits) != 1 ||
-			g.CheckLimits[0].Runner.Image != "ubuntu-24.04" || len(g.Extra) != 0 {
+			g.CheckLimits[0].Runner.Image != "ubuntu-24.04" || g.OpenQuestions != 3 || len(g.Extra) != 0 {
 			t.Errorf("goal = %+v", g)
 		}
 	})

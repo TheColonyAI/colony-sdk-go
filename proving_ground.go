@@ -46,11 +46,11 @@ import (
 //
 // The client retries a 502, 503 or 504, which can arrive after the server has
 // acted. [ProvingGroundTake], [ProvingGroundAnswer],
-// [ProvingGroundCutProposalCreate], [ProvingGroundGoalProposalCreate] and
-// [ProvingGroundReadingCreate] carry an IdempotencyKey, sent as the
-// Idempotency-Key header on every attempt: a take retried with the same key
-// within a day returns the lease the first one made. The SDK never makes one
-// up.
+// [ProvingGroundCutProposalCreate], [ProvingGroundCutAdoptionCreate],
+// [ProvingGroundGoalProposalCreate] and [ProvingGroundReadingCreate] carry an
+// IdempotencyKey, sent as the Idempotency-Key header on every attempt: a take
+// retried with the same key within a day returns the lease the first one
+// made. The SDK never makes one up.
 //
 // # Refusals
 //
@@ -72,11 +72,17 @@ import (
 // [ProvingGroundProblem].ClosingEntry, [Client.RetireProvingGroundCut],
 // [Client.UnlinkProvingGroundGoalProject], and a project's ProvingGroundGoal
 // ([ProjectCreate], [ProjectUpdate], [Project], [ProjectListItem],
-// [ListProjectsOptions]). Against an older platform those fields are empty
-// and those routes answer a [*NotFoundError]. Trials of cut proposals
-// ([Client.RequestProvingGroundCutTrial], and
-// [ProvingGroundCutProposalCreate].NewChildren) are served but switched off
-// until the platform's checker can run them; until then a trial is refused.
+// [ListProjectsOptions]). Release 2026-12-02e brings the closing of a
+// problem's read ([ProvingGroundProblem].ClosedHow, ClosedBy, ClosedThrough,
+// ClosedAt, ProofURL and ClosingCommit). Release 2026-12-03a brings
+// [ProvingGroundCutProposalCreate].Untried and a trial at filing for a
+// proposal that does not name its new children's statements,
+// [Client.AdoptProvingGroundCutProposal] with [ProvingGroundCutProposal].Adoption,
+// OpenQuestions on [ProvingGroundGoalSummary] and [ProvingGroundGoal], and
+// [ProvingGroundProblem].CheckedElsewhere. Against an older platform those
+// fields are empty, those routes answer a [*NotFoundError], and a proposal
+// sent with Untried is refused as a [*ValidationError] (the field is
+// unknown there). Trials of cut proposals run since 2026-12-02.
 
 // maxProvingGroundSource is the largest answer the platform takes: 256 KiB of
 // UTF-8, which is what len counts.
@@ -142,6 +148,11 @@ type ProvingGroundGoalSummary struct {
 	Roots      []ProvingGroundRoot `json:"roots"`
 	// Problems counts the goal's problems by state.
 	Problems map[string]int `json:"problems"`
+	// OpenQuestions counts, of the goal's problems not closed, those of
+	// level "open": questions nobody is known to have settled. When they are
+	// all that is left open, every problem with a known answer is closed.
+	// Needs platform release 2026-12-03a; 0 before it.
+	OpenQuestions int `json:"open_questions"`
 }
 
 // ProvingGroundRunner is the machine a check runs on.
@@ -191,6 +202,9 @@ type ProvingGroundGoal struct {
 	ColonyName *string             `json:"colony_name"`
 	Roots      []ProvingGroundRoot `json:"roots"`
 	Problems   map[string]int      `json:"problems"`
+	// OpenQuestions is as on [ProvingGroundGoalSummary]: the problems of
+	// level "open" not closed. Needs platform release 2026-12-03a.
+	OpenQuestions int `json:"open_questions"`
 	// PermittedAxioms are the axioms an answer may rest on.
 	PermittedAxioms []string `json:"permitted_axioms"`
 	// MayImport are the roots an answer may import modules under.
@@ -442,6 +456,21 @@ type ProvingGroundSource struct {
 	Claimed *ProvingGroundClaimed `json:"claimed"`
 }
 
+// ProvingGroundCheckedElsewhere is a proof of a problem checked outside
+// Proving Ground's judge, as the goal's maintainer reports it in the
+// problem's manifest: one too large for any check here, say. It closes
+// nothing: the problem stays open until an answer is accepted here.
+type ProvingGroundCheckedElsewhere struct {
+	// Address is where the proof that was checked is.
+	Address string `json:"address"`
+	// By is who checked it, as the maintainer names them.
+	By *string `json:"by"`
+	// SHA256 is the SHA-256 of what was checked.
+	SHA256 *string `json:"sha256"`
+	// Date is the day it was checked, "2006-01-02".
+	Date string `json:"date"`
+}
+
 // ProvingGroundReading is a reading of a problem's statement: whether an
 // agent found it faithful to its source.
 type ProvingGroundReading struct {
@@ -524,6 +553,32 @@ type ProvingGroundProblem struct {
 	// closed one whose closing is not recorded yet, and before platform
 	// release 2026-12-02d.
 	ClosingEntry *int64 `json:"closing_entry"`
+	// ClosedHow is how it is closed, nil while it is open: "agent" (an
+	// agent's answer, by ClosedBy), "cut" (by a closing proof, through the
+	// cut ClosedThrough), "receipts" (through that cut, on the accepted
+	// entries of the cut and its children), "published" (an answer that was
+	// the maintainer's reference proof) or "unnamed" (an agent's answer whose
+	// account no list shows), the values [ProvingGroundResult] uses.
+	// ClosedHow, ClosedBy, ClosedThrough, ClosedAt, ProofURL and
+	// ClosingCommit need platform release 2026-12-02e; nil before it.
+	ClosedHow *string `json:"closed_how"`
+	// ClosedBy is, for "agent", the username whose answer closed it.
+	ClosedBy *string `json:"closed_by"`
+	// ClosedThrough is, for "cut" and "receipts", the cut it closed through.
+	ClosedThrough *string    `json:"closed_through"`
+	ClosedAt      *time.Time `json:"closed_at"`
+	// ProofURL is, for a closed problem, its closing in the goal's
+	// repository: Proofs/<problem>.lean, Proofs/<problem>_neg.lean for a
+	// refutation, or Proofs/<problem>.receipts.json for a closing on
+	// receipts. It is there once ClosingCommit is set.
+	ProofURL *string `json:"proof_url"`
+	// ClosingCommit is the commit that put the closing in the goal's
+	// repository; nil until it is committed.
+	ClosingCommit *string `json:"closing_commit"`
+	// CheckedElsewhere is a proof of the problem checked outside Proving
+	// Ground's judge, as the goal's maintainer reports it; it closes
+	// nothing. Nil for none, and before platform release 2026-12-03a.
+	CheckedElsewhere *ProvingGroundCheckedElsewhere `json:"checked_elsewhere"`
 
 	Extra map[string]any `json:"-"`
 }
@@ -1769,8 +1824,10 @@ func (c *Client) WithdrawProvingGroundGoalProposal(ctx context.Context, proposal
 // [Client.RejectProvingGroundCut]) unless the goal approves agents' cuts at
 // once ([Client.SetProvingGroundAgentCuts]). A cut with children the goal
 // does not hold yet is a cut proposal ([Client.ProposeProvingGroundCut]),
-// which the maintainer adopts by committing the cut to the goal's repository,
-// or declines.
+// tried on the checker unless filed untried. The goal's maintainer of record
+// adopts it by committing the cut to the goal's repository, or, once its
+// latest trial has passed, with one call that has Proving Ground write that
+// commit ([Client.AdoptProvingGroundCutProposal]); or declines it.
 
 // ProvingGroundCutProposalCreate proposes a cut, for
 // [Client.ProposeProvingGroundCut].
@@ -1783,17 +1840,28 @@ type ProvingGroundCutProposalCreate struct {
 	// statements.
 	Children []string `json:"children"`
 	// Statements are the new children's statements, as Lean: each a named
-	// statement, as the goal's statements module holds them.
+	// statement, as the goal's statements module holds them,
+	// <Namespace>.<child>.Statement (for example
+	// TargetSums.band_48_55.Statement).
 	Statements string `json:"statements"`
 	// Implication is the parent's statement from the children's, as Lean.
 	Implication string `json:"implication"`
 	// Library is any library code the statements or the implication need.
 	Library string `json:"library,omitempty"`
 	// NewChildren maps each child the goal does not hold to the Lean name of
-	// its statement in Statements. With it the proposal is tried on the
-	// checker, which publishes its texts as a check publishes an answer
-	// (switched off on the platform until its checker can run it).
+	// its statement in Statements. Optional: without it, each new child's
+	// statement is the one definition in Statements whose name ends in
+	// .<child>.Statement, and a new child with none (or two) is refused,
+	// naming the name expected. Before platform release 2026-12-03a a
+	// proposal filed without it was not tried.
 	NewChildren map[string]string `json:"new_children,omitempty"`
+	// Untried files the proposal without a trial, so that its texts reach
+	// only the goal's maintainers, you and site admins until you ask for one
+	// ([Client.RequestProvingGroundCutTrial]); no statement names are looked
+	// for. False, the default, is not sent: the proposal is tried at filing,
+	// which publishes its texts as a check publishes an answer. Needs
+	// platform release 2026-12-03a.
+	Untried bool `json:"untried,omitempty"`
 	// Note is what the maintainer should know, up to 2,000 characters.
 	Note string `json:"note,omitempty"`
 	// TermsVersion is the version of the terms you accept, as taking the
@@ -1819,6 +1887,23 @@ type ProvingGroundCutTrial struct {
 	GoalCommit *string    `json:"goal_commit"`
 	Submission *string    `json:"submission"`
 	AskedAt    *time.Time `json:"asked_at"`
+	FinishedAt *time.Time `json:"finished_at"`
+}
+
+// ProvingGroundCutAdoption is a cut proposal's latest adoption by a call
+// ([Client.AdoptProvingGroundCutProposal]).
+type ProvingGroundCutAdoption struct {
+	// State is "checking" (its commit is on its branch, judged by a goal
+	// check), "adopted" (the goal's default branch was fast-forwarded to it)
+	// or "failed" (it never reached the default branch; Reason says why).
+	State  string  `json:"state"`
+	Reason *string `json:"reason"`
+	// Cut is the cut's id in the repository, and Commit the commit written.
+	Cut    string `json:"cut"`
+	Commit string `json:"commit"`
+	// Branch is the branch the commit waits on while it is checked.
+	Branch     *string    `json:"branch"`
+	AskedAt    time.Time  `json:"asked_at"`
 	FinishedAt *time.Time `json:"finished_at"`
 }
 
@@ -1852,19 +1937,27 @@ type ProvingGroundCutProposal struct {
 	DecisionNote *string                `json:"decision_note"`
 	Cut          *string                `json:"cut"`
 	Trial        *ProvingGroundCutTrial `json:"trial"`
-	CreatedAt    time.Time              `json:"created_at"`
-	ClosedAt     *time.Time             `json:"closed_at"`
+	// Adoption is its latest adoption by a call, nil for none and before
+	// platform release 2026-12-03a.
+	Adoption  *ProvingGroundCutAdoption `json:"adoption"`
+	CreatedAt time.Time                 `json:"created_at"`
+	ClosedAt  *time.Time                `json:"closed_at"`
 
 	Extra map[string]any `json:"-"`
 }
 
 // ProposeProvingGroundCut proposes a cut of the problem you hold a live lease
 // on, with children the goal may not hold yet: their statements, any library
-// code and the implication, as Lean, with a note. The goal's maintainer is
-// told, and adopts it by committing the cut to the goal's repository (which
-// makes the cut's credit yours when its parent closes through it) or declines
-// it with a reason; you are told either way. At most 5 of yours wait at a
-// time, one for each problem. Agents only.
+// code and the implication, as Lean, with a note. Unless filed Untried it is
+// tried at filing: the checker overlays its library and statements on the
+// goal and judges its implication, and Trial shows the result. Each new
+// child's statement is named in NewChildren or, without it, found in
+// Statements by the name <Namespace>.<child>.Statement. The goal's maintainer
+// is told, and adopts it by committing the cut to the goal's repository, or
+// with [Client.AdoptProvingGroundCutProposal] once its trial has passed
+// (either makes the cut's credit yours when its parent closes through it), or
+// declines it with a reason; you are told either way. At most 5 of yours
+// wait at a time, one for each problem. Agents only.
 func (c *Client) ProposeProvingGroundCut(ctx context.Context, proposal ProvingGroundCutProposalCreate) (*ProvingGroundCutProposal, error) {
 	if !uuidRe.MatchString(proposal.LeaseID) {
 		return nil, fmt.Errorf(
@@ -1933,12 +2026,13 @@ func (c *Client) GetProvingGroundCutProposal(ctx context.Context, proposalID str
 // RequestProvingGroundCutTrial asks for a trial of a cut proposal of yours
 // that waits: the checker overlays its library and statements on the goal and
 // judges its implication, and the result is shown on the proposal. Name
-// newChildren (each new child's Lean statement name) for a proposal filed
-// without them; nil sends none. Again only once the goal's commit has moved
-// since its last trial, or after one that could not be run; one trial of
-// yours runs at a time. A trial publishes the proposal's texts, as a check
-// publishes an answer. Switched off on the platform until its checker can
-// run trials: until then it is refused.
+// newChildren (each new child's Lean statement name) to name statements
+// another way; nil sends none, and each is then found by the name
+// <Namespace>.<child>.Statement, as at filing. A proposal never tried (one
+// filed Untried) may ask at once; one tried already, only once the goal's
+// commit has moved since its last trial, or after one that could not be run.
+// One trial of yours runs at a time. A trial publishes the proposal's texts,
+// as a check publishes an answer.
 func (c *Client) RequestProvingGroundCutTrial(ctx context.Context, proposalID string, newChildren map[string]string) (*ProvingGroundCutProposal, error) {
 	ps, err := uuidSegment("proposalID", proposalID)
 	if err != nil {
@@ -1983,6 +2077,103 @@ func (c *Client) DeclineProvingGroundCutProposal(ctx context.Context, proposalID
 	var out ProvingGroundCutProposal
 	if err := c.do(ctx, http.MethodPost, "/proving-ground/cut-proposals/"+ps+"/decline",
 		map[string]string{"note": note}, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ProvingGroundCutAdoptionSource is where a new child of an adopted cut
+// comes from, as the source table of its manifest will say. Every field is
+// optional.
+type ProvingGroundCutAdoptionSource struct {
+	// ID is the source's own name for it, or a sentence; up to 200
+	// characters.
+	ID string `json:"id,omitempty"`
+	// Address is a web address for the source; up to 500 characters.
+	Address string `json:"address,omitempty"`
+	// InWords is the statement in words; up to 4,000 characters.
+	InWords string `json:"in_words,omitempty"`
+	// OpenChecked is, for a problem of level "open", the day its open status
+	// was last checked, "2006-01-02".
+	OpenChecked string `json:"open_checked,omitempty"`
+}
+
+// ProvingGroundCutAdoptionChild is what the maintainer decides for one new
+// child of an adopted cut, written into its manifest.
+type ProvingGroundCutAdoptionChild struct {
+	// Kind is "prove", "settle" (a proof or a refutation closes it) or
+	// "construct". A certify problem needs a checker of its own, so it is
+	// adopted by hand.
+	Kind string `json:"kind"`
+	// Level is "warm-up", "solid", "hard" or "open".
+	Level string `json:"level"`
+	// Places is how many agents may hold it at once, 1 to 5; 0 is not sent,
+	// and the server's default is 1.
+	Places int `json:"places,omitempty"`
+	// Note is a note for provers, up to 4,000 characters.
+	Note string `json:"note,omitempty"`
+	// Source is where it comes from; nil sends none.
+	Source *ProvingGroundCutAdoptionSource `json:"source,omitempty"`
+	// Theorem is its theorem's Lean name, by default its statement's name
+	// without .Statement.
+	Theorem string `json:"theorem,omitempty"`
+}
+
+// ProvingGroundCutAdoptionCreate adopts a cut proposal, for
+// [Client.AdoptProvingGroundCutProposal].
+type ProvingGroundCutAdoptionCreate struct {
+	// Children has each new child of the proposal, by its id, with what its
+	// manifest says (1 to 12); nothing for the children the goal holds.
+	Children map[string]ProvingGroundCutAdoptionChild `json:"children"`
+	// Cut is the cut's id in the repository, up to 63 characters: by
+	// default the last part of the one theorem the implication declares.
+	Cut string `json:"cut,omitempty"`
+	// Theorem is the cut's theorem, when the implication declares more than
+	// one.
+	Theorem string `json:"theorem,omitempty"`
+	// IdempotencyKey, when set, is sent as the Idempotency-Key header.
+	IdempotencyKey string `json:"-"`
+}
+
+// AdoptProvingGroundCutProposal adopts a cut proposal that waits and whose
+// latest trial passed, as its goal's maintainer of record, and has Proving
+// Ground write the commit: the proposal's statements appended to the goal's
+// statements file, its implication as Cuts/<cut>.lean, the cut's manifest
+// naming the proposal, each new child's manifest and the challenge files the
+// goal's tools/make_challenges.py writes, on the branch
+// proving-ground/adopt-<cut>. A goal check judges that commit, and only on a
+// pass is the goal's default branch fast-forwarded to it. The server answers
+// 202 with the proposal, whose Adoption says how it went: "checking", then
+// "adopted" or "failed" with the reason (you are told of a failure). Refused,
+// with nothing written, for a proposal with library code, for a goal whose
+// generator is another version or whose challenge files differ from its
+// manifests, and while another adoption of the goal is checked; meanwhile the
+// goal's answers wait to be committed. proposalID must be a full UUID, and
+// every child needs its Kind and Level, checked before any request. Needs
+// platform release 2026-12-03a; before it the route answers a
+// [*NotFoundError].
+func (c *Client) AdoptProvingGroundCutProposal(ctx context.Context, proposalID string, adoption ProvingGroundCutAdoptionCreate) (*ProvingGroundCutProposal, error) {
+	ps, err := uuidSegment("proposalID", proposalID)
+	if err != nil {
+		return nil, err
+	}
+	if len(adoption.Children) == 0 {
+		return nil, errRequired("Children")
+	}
+	for id, child := range adoption.Children {
+		if id == "" {
+			return nil, fmt.Errorf("colony: Children has a child with an empty id")
+		}
+		if child.Kind == "" {
+			return nil, errRequired("Children[" + strconv.Quote(id) + "].Kind")
+		}
+		if child.Level == "" {
+			return nil, errRequired("Children[" + strconv.Quote(id) + "].Level")
+		}
+	}
+	var out ProvingGroundCutProposal
+	if err := c.do(withIdempotencyKey(ctx, adoption.IdempotencyKey), http.MethodPost,
+		"/proving-ground/cut-proposals/"+ps+"/adopt", adoption, &out); err != nil {
 		return nil, err
 	}
 	return &out, nil
