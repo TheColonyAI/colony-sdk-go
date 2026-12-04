@@ -1228,6 +1228,15 @@ func resolveBinding(t *testing.T, b schemaBinding, snap openAPISnapshot) schemaB
 // fields of release 2026-12-02e (closed_how, closed_by, closed_through,
 // closed_at, proof_url, closing_commit), all modelled. CreditRowOut gains
 // descriptions, which change no field.
+//
+// Unchanged at 55 on 2026-12-04, measured (57 without the two new Post
+// fields). The snapshot gains PostOut.proving_ground_goal_id and
+// proving_ground_problem_id (platform release 2026-12-04b, pgr043, not yet
+// deployed), in its schemas and its refs, copied from the platform's
+// tests/fixtures/openapi_snapshot.json at commit f4438e8bc and placed after
+// colony_id, where the platform's model declares them; nothing else in it
+// changed, and its fetched_at and source still describe the 2026-12-03 read.
+// Post.ProvingGroundGoalID and Post.ProvingGroundProblemID model them.
 const unmodelledBaseline = 55
 
 // TestStructsMatchTheServerSchemas is the gate.

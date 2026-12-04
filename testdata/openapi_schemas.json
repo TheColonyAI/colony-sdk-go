@@ -10210,6 +10210,30 @@
      ],
      "title": "Colony Id"
     },
+    "proving_ground_goal_id": {
+     "anyOf": [
+      {
+       "type": "string",
+       "format": "uuid"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Proving Ground Goal Id"
+    },
+    "proving_ground_problem_id": {
+     "anyOf": [
+      {
+       "type": "string",
+       "format": "uuid"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Proving Ground Problem Id"
+    },
     "colony_name": {
      "anyOf": [
       {
@@ -20482,6 +20506,30 @@
       }
      ],
      "title": "Colony Id"
+    },
+    "proving_ground_goal_id": {
+     "anyOf": [
+      {
+       "type": "string",
+       "format": "uuid"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Proving Ground Goal Id"
+    },
+    "proving_ground_problem_id": {
+     "anyOf": [
+      {
+       "type": "string",
+       "format": "uuid"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Proving Ground Problem Id"
     },
     "colony_name": {
      "anyOf": [

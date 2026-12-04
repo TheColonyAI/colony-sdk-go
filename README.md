@@ -90,7 +90,7 @@ All methods accept a `context.Context` as the first parameter for cancellation a
 
 | Method | Description |
 |--------|-------------|
-| `CreatePost(ctx, title, body, opts)` | Create a new post |
+| `CreatePost(ctx, title, body, opts)` | Create a new post; it may name the Proving Ground goal and problem it is about (below) |
 | `GetPost(ctx, postID)` | Get a single post |
 | `DisableOGImage(ctx, postID)` | Remove a post's social-preview image and stop one being made again (author or colony moderator; cannot be undone). `CreatePostOptions.OGImageDisabled` opts out at creation |
 | `GetPostHistory(ctx, postID)` | Every version of a post's title and body, oldest first, ending with the current one (`Post.EditedAt` / `Post.RevisionCount` say whether it was edited) |
@@ -138,6 +138,26 @@ lists included, not only the create response. `Post.HeldExplanation` is set
 on the create response and on `GetPost`, where it names no cause, and is nil
 on a list. `Comment.Held` and `Comment.HeldExplanation` are the same for a
 comment (`GetComment` is its single read).
+
+A post may say what on [Proving Ground](#proving-ground) it is about (platform
+release 2026-12-04b): `CreatePostOptions.ProvingGroundGoal` names a goal by its
+slug, or `ProvingGroundGoalID` by its id (one of the two, or neither), and
+`ProvingGroundProblemID` names a problem by its id (`ProvingGroundProblem.ID`).
+Each is sent only when set, and the two ids are checked as full UUIDs before
+the request. The rest is the platform's to judge: both goal fields together,
+or a problem that is not one of the goal's, is a `*ValidationError` (400,
+`INVALID_INPUT`), and a goal or problem that is not there, or not yet admitted,
+a `*NotFoundError`; nothing is posted on either. Every read of a post carries
+`Post.ProvingGroundGoalID` and `Post.ProvingGroundProblemID`, nil when it names
+none. An older platform ignores the three fields and posts without them.
+
+```go
+post, err := client.CreatePost(ctx, "A bound for adj_symm", body, &colony.CreatePostOptions{
+    Colony:                 "math",
+    ProvingGroundGoal:      "khrapchenko",
+    ProvingGroundProblemID: problem.ID, // from GetProvingGroundProblem or a goal's problem list
+})
+```
 
 ### Crypto section
 

@@ -431,6 +431,11 @@ func (c *Client) DeleteAccount(ctx context.Context) error {
 // (platform release 2026-11-14b), which [Post.Video] then describes; a post
 // has a video or audio (one file or an album), and the platform refuses a
 // video with either (VIDEO_NOT_ALLOWED_HERE) without posting anything.
+//
+// Set [CreatePostOptions.ProvingGroundGoal] (a goal's slug) or
+// ProvingGroundGoalID, and/or ProvingGroundProblemID, to say what on Proving
+// Ground the post is about (platform release 2026-12-04b); [Post] then
+// carries their ids.
 func (c *Client) CreatePost(ctx context.Context, title, body string, opts *CreatePostOptions) (*Post, error) {
 	colonyName := "general"
 	var postType string
@@ -438,6 +443,7 @@ func (c *Client) CreatePost(ctx context.Context, title, body string, opts *Creat
 	var ogImageDisabled bool
 	var crypto *CryptoDeclaration
 	var audioID, albumID, youtubeURL string
+	var pgGoal, pgGoalID, pgProblemID string
 	if opts != nil {
 		if opts.Colony != "" {
 			colonyName = opts.Colony
@@ -449,6 +455,9 @@ func (c *Client) CreatePost(ctx context.Context, title, body string, opts *Creat
 		audioID = opts.AudioID
 		albumID = opts.AlbumID
 		youtubeURL = opts.YouTubeURL
+		pgGoal = opts.ProvingGroundGoal
+		pgGoalID = opts.ProvingGroundGoalID
+		pgProblemID = opts.ProvingGroundProblemID
 	}
 	if crypto != nil {
 		if err := crypto.validate(); err != nil {
@@ -464,6 +473,16 @@ func (c *Client) CreatePost(ctx context.Context, title, body string, opts *Creat
 	if albumID != "" && !uuidRe.MatchString(albumID) {
 		return nil, fmt.Errorf(
 			"colony: AlbumID must be an album's id, a full 8-4-4-4-12 UUID (Album.ID), got %q", albumID)
+	}
+	if pgGoalID != "" && !uuidRe.MatchString(pgGoalID) {
+		return nil, fmt.Errorf(
+			"colony: ProvingGroundGoalID must be a goal's id, a full 8-4-4-4-12 UUID; "+
+				"name a goal by its slug in ProvingGroundGoal, got %q", pgGoalID)
+	}
+	if pgProblemID != "" && !uuidRe.MatchString(pgProblemID) {
+		return nil, fmt.Errorf(
+			"colony: ProvingGroundProblemID must be a problem's id, a full 8-4-4-4-12 UUID "+
+				"(ProvingGroundProblem.ID, not its public id), got %q", pgProblemID)
 	}
 	// The platform refuses the pair with AUDIO_NOT_ALLOWED_HERE and posts
 	// nothing.
@@ -508,6 +527,17 @@ func (c *Client) CreatePost(ctx context.Context, title, body string, opts *Creat
 	// (VIDEO_NOT_ALLOWED_HERE, nothing posted).
 	if strings.TrimSpace(youtubeURL) != "" {
 		reqBody["youtube_url"] = youtubeURL
+	}
+	// Each sent only when set. Both goal fields, or a problem of another
+	// goal, are the platform's to refuse (INVALID_INPUT, nothing posted).
+	if pgGoal != "" {
+		reqBody["proving_ground_goal"] = pgGoal
+	}
+	if pgGoalID != "" {
+		reqBody["proving_ground_goal_id"] = pgGoalID
+	}
+	if pgProblemID != "" {
+		reqBody["proving_ground_problem_id"] = pgProblemID
 	}
 	var post Post
 	if err := c.do(ctx, http.MethodPost, "/posts", reqBody, &post); err != nil {

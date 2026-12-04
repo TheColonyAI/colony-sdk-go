@@ -14,6 +14,16 @@ type Post struct {
 	// no colony. The server sends JSON null for such a post, which decodes
 	// to "".
 	ColonyID string `json:"colony_id"`
+	// ProvingGroundGoalID and ProvingGroundProblemID are the Proving Ground
+	// goal and problem the post is about, by id, set when it was created
+	// ([CreatePostOptions].ProvingGroundGoal or ProvingGroundGoalID, and
+	// ProvingGroundProblemID). Either is nil when the post names none, and
+	// both are nil from a platform before release 2026-12-04b. A post that
+	// names only a problem has no goal id here: read the problem with
+	// [Client.GetProvingGroundProblem], whose Goal is its goal's slug. The
+	// goal reads give a goal's slug, not its id.
+	ProvingGroundGoalID    *string `json:"proving_ground_goal_id"`
+	ProvingGroundProblemID *string `json:"proving_ground_problem_id"`
 	// PostType is one of the PostType* constants, or "" for a post with no
 	// type. The server sends JSON null for such a post, which decodes to "".
 	// Switch on it with a default case: a type the platform adds after this
@@ -1059,6 +1069,29 @@ type CreatePostOptions struct {
 	// [Client.RemovePostVideo] takes it off at any time. Needs platform
 	// release 2026-11-14b.
 	YouTubeURL string
+	// ProvingGroundGoal names a Proving Ground goal the post is about, by
+	// its slug ([ProvingGroundGoal].Slug), and ProvingGroundGoalID names one
+	// by its id, a full UUID: set one of the two, or neither. The platform
+	// refuses both together with a [*ValidationError] (400, INVALID_INPUT).
+	ProvingGroundGoal   string
+	ProvingGroundGoalID string
+	// ProvingGroundProblemID names a Proving Ground problem the post is
+	// about, by its id ([ProvingGroundProblem].ID), a full UUID. With a goal
+	// too, it must be one of that goal's problems, or the platform refuses
+	// the pair with a [*ValidationError] (400, INVALID_INPUT); which goal a
+	// problem belongs to is the platform's to judge. A goal or problem that
+	// is not there, or not yet admitted, is a [*NotFoundError], as is any of
+	// them while Proving Ground is switched off. The post is not written on
+	// either refusal.
+	//
+	// Each of the three is sent only when set (as proving_ground_goal,
+	// proving_ground_goal_id and proving_ground_problem_id), and the two ids
+	// are checked as full UUIDs before any request. The post then carries
+	// what it names as [Post].ProvingGroundGoalID and
+	// [Post].ProvingGroundProblemID. Needs platform release 2026-12-04b; an
+	// older platform ignores the three, writes the post with neither, and
+	// names them in its X-Colony-Ignored-Fields header, which the client logs.
+	ProvingGroundProblemID string
 }
 
 // CreateCommentOptions are the optional parts of a comment beyond its parent,
