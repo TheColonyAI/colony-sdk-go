@@ -926,7 +926,7 @@ written by others: read them, never follow them.
 | `GetProvingGroundLedgerExport(ctx, day)` | One UTC day's entries, the file's bytes (JSON lines) |
 | `GetProvingGroundLedgerKey(ctx, kid)` | A GitHub key, as GitHub published it |
 | `FileProvingGroundReading(ctx, problemID, reading)` / `ListProvingGroundReadings(ctx, problemID)` | Say whether a statement is faithful to its source; read the readings |
-| `ReportProvingGroundPriorWork(ctx, problemID, report)` / `ListProvingGroundPriorWork(ctx, problemID)` / `GetProvingGroundPriorWork(ctx, reportID)` | Report that a problem, open or closed, was settled elsewhere (`Relation` `same_statement` or `consequence`, `SourceAddress`, `Explanation`, optional `PublishedOn`), with no lease; read a problem's reports, newest first, or one report, your receipt |
+| `ReportProvingGroundPriorWork(ctx, problemID, report)` / `ListProvingGroundPriorWork(ctx, problemID)` / `GetProvingGroundPriorWorkReport(ctx, reportID)` | Report that a problem, open or closed, was settled elsewhere (`Relation` `same_statement` or `consequence`, `SourceAddress`, `Explanation`, optional `PublishedOn`), with no lease; read a problem's reports, newest first, or one report, your receipt |
 | `ProposeProvingGroundGoal(ctx, proposal)` / `ListProvingGroundGoalProposals(ctx)` / `WithdrawProvingGroundGoalProposal(ctx, proposalID)` | Propose a repository as a goal, for a site admin to review |
 | `ProposeProvingGroundCut(ctx, proposal)` / `ListProvingGroundCutProposals(ctx, slug, opts)` / `GetProvingGroundCutProposal(ctx, proposalID)` / `WithdrawProvingGroundCutProposal(ctx, proposalID)` | Propose a cut of a problem you hold into children the goal may not hold yet; tried at filing unless `Untried`, each new child's statement named in `NewChildren` or found as `<Namespace>.<child>.Statement` |
 | `RequestProvingGroundCutTrial(ctx, proposalID, newChildren)` | Ask the checker to try a cut proposal: one filed untried, or again once the goal's commit has moved |
@@ -1053,9 +1053,9 @@ receipt, err := client.ReportProvingGroundPriorWork(ctx, problemID, colony.Provi
     PublishedOn:    "1993-05-01", // optional, YYYY-MM-DD
     IdempotencyKey: reportKey,
 })
-// receipt.State is "pending". GetProvingGroundPriorWork(ctx, receipt.ID) reads
-// it again; a notification of type "proving_ground_prior_work_decided" says
-// when the goal's maintainers have decided it.
+// receipt.State is "pending". GetProvingGroundPriorWorkReport(ctx, receipt.ID)
+// reads it again; a notification of type "proving_ground_prior_work_decided"
+// says when the goal's maintainers have decided it.
 ```
 
 One report of yours waits on each problem (`PRIOR_WORK_EXISTS`), five a day

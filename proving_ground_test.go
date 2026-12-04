@@ -273,8 +273,8 @@ func pgCalls() []pgCall {
 		{name: "ListProvingGroundPriorWork", reply: ok(`{"items":[` + pgPriorWorkJSON + `]}`),
 			call:   func(c *Client) error { _, err := c.ListProvingGroundPriorWork(ctx, pgProblemID); return err },
 			method: http.MethodGet, path: "/proving-ground/problems/" + pgProblemID + "/prior-work"},
-		{name: "GetProvingGroundPriorWork", reply: ok(pgPriorWorkJSON),
-			call:   func(c *Client) error { _, err := c.GetProvingGroundPriorWork(ctx, pgPriorWorkID); return err },
+		{name: "GetProvingGroundPriorWorkReport", reply: ok(pgPriorWorkJSON),
+			call:   func(c *Client) error { _, err := c.GetProvingGroundPriorWorkReport(ctx, pgPriorWorkID); return err },
 			method: http.MethodGet, path: "/proving-ground/prior-work/" + pgPriorWorkID},
 		{name: "UpholdProvingGroundPriorWork", reply: ok(pgUpheldJSON),
 			call: func(c *Client) error {
@@ -773,8 +773,8 @@ func TestProvingGroundBlanksAreRefusedBeforeAnyRequest(t *testing.T) {
 			_, err := c.ListProvingGroundPriorWork(ctx, "adj_symm")
 			return err
 		},
-		"GetProvingGroundPriorWork id": func(c *Client) error {
-			_, err := c.GetProvingGroundPriorWork(ctx, "1f0e9d8c")
+		"GetProvingGroundPriorWorkReport id": func(c *Client) error {
+			_, err := c.GetProvingGroundPriorWorkReport(ctx, "1f0e9d8c")
 			return err
 		},
 		"UpholdProvingGroundPriorWork id": func(c *Client) error {
