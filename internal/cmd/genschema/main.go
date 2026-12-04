@@ -319,8 +319,10 @@ var wanted = []string{
 	// from a struct (TakeIn, SubmitIn, ReadingIn, GoalProposalIn,
 	// CutProposalIn and CutAdoptionIn, with CutAdoptionIn's parts).
 	// GoalProjectOut and ProblemOut.closing_entry need platform release
-	// 2026-12-02d; CheckedElsewhereOut and the CutAdoption* schemas need
-	// 2026-12-03a.
+	// 2026-12-02d; the CutAdoption* schemas need 2026-12-03a; and
+	// PublishedElsewhereOut, CheckedOutsideJudgeOut, OpenQuestionPiecesOut and
+	// ResultPieceOfOut need 2026-12-03e, which renamed ClaimedOut and
+	// CheckedElsewhereOut to the first two.
 	"GoalListOut",
 	"GoalSummaryOut",
 	"RootOut",
@@ -341,7 +343,7 @@ var wanted = []string{
 	"CostSpreadOut",
 	"EarlierHandBackOut",
 	"SourceOut",
-	"ClaimedOut",
+	"PublishedElsewhereOut",
 	"ReadingOut",
 	"TakeIn",
 	"TakeOut",
@@ -389,7 +391,9 @@ var wanted = []string{
 	"CutAdoptionChildIn",
 	"CutAdoptionSourceIn",
 	"CutAdoptionOut",
-	"CheckedElsewhereOut",
+	"CheckedOutsideJudgeOut",
+	"OpenQuestionPiecesOut",
+	"ResultPieceOfOut",
 }
 
 func main() {
