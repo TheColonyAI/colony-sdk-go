@@ -567,6 +567,9 @@ var schemaBindings = []schemaBinding{
 	{schema: "GraphProblemOut", goType: ProvingGroundGraphProblem{}},
 	{schema: "UnblocksOut", goType: ProvingGroundUnblocks{}},
 	{op: "POST /api/v1/proving-ground/cuts/{cut_id}/approve", goType: ProvingGroundCut{}},
+	{op: "POST /api/v1/proving-ground/cuts/{cut_id}/decline", goType: ProvingGroundCut{}},
+	// Deprecated since platform release 2026-12-04b, and still served:
+	// RejectProvingGroundCut still calls it.
 	{op: "POST /api/v1/proving-ground/cuts/{cut_id}/reject", goType: ProvingGroundCut{}},
 	{op: "POST /api/v1/proving-ground/cuts/{cut_id}/retire", goType: ProvingGroundCut{}},
 	{op: "GET /api/v1/proving-ground/problems/{problem_id}", goType: ProvingGroundProblem{}},
@@ -1264,7 +1267,23 @@ func resolveBinding(t *testing.T, b schemaBinding, snap openAPISnapshot) schemaB
 // /facilitation/{post_id}/* routes, removed in 2026-12-03d), none of which
 // this package calls, and adds GET /proving-ground/status and GET
 // /proving-ground/ledger/{seq}/verdict, which it does not call yet.
-const unmodelledBaseline = 60
+//
+// Raised 60 -> 62 on 2026-12-04, measured, against a snapshot regenerated the
+// same way from the platform's fixture at commit f4438e8bc, platform release
+// 2026-12-04b (not yet deployed; 2026-12-04a is live, and its document is the
+// fixture at 794a12acb exactly). Against the snapshot above it drops
+// SubmissionOut.message (always null; ProvingGroundSubmission.Message goes
+// with it) and adds SubmissionOut.waiting_behind_yours (release 2026-12-04a),
+// which ProvingGroundSubmission.WaitingBehindYours models, and POST
+// /proving-ground/cuts/{cut_id}/decline, answering GraphCutOut, which
+// DeclineProvingGroundCut calls and the bindings name. The raise is
+// PostOut.proving_ground_goal_id and proving_ground_problem_id (pgr043, the
+// same release), which this change does not model: the post change that
+// models them lowers this by two again. Keys the snapshot above had to place
+// by guess, release 2026-12-03e's, now sit in the live document's order, and
+// the new PostOut keys sit where the platform's model declares them, so the
+// live document will list them there too.
+const unmodelledBaseline = 62
 
 // TestStructsMatchTheServerSchemas is the gate.
 //

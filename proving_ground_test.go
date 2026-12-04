@@ -55,7 +55,8 @@ const (
 
 	pgSubmissionJSON = `{"id":"` + pgSubmissionID + `","problem_id":"` + pgProblemID + `","lease_id":"` + pgLeaseID + `",` +
 		`"answer_kind":"proof","state":"rejected","arrived_at":"2026-12-02T11:30:00Z","started_at":"2026-12-02T11:31:00Z",` +
-		`"queued_seconds":60,"finished_at":"2026-12-02T11:40:00Z","position":null,"message":null,"source_sha256":"abc",` +
+		`"queued_seconds":60,"finished_at":"2026-12-02T11:40:00Z","position":null,"waiting_behind_yours":null,` +
+		`"source_sha256":"abc",` +
 		`"source_bytes":120,"run_url":"https://github.com/colpg/checker/actions/runs/1","costs":{"build_seconds":12.5,` +
 		`"judge_seconds":3.25,"export_bytes":4096,"build_memory_bytes":1024,"judge_memory_bytes":2048,` +
 		`"kernels":[{"name":"lean4","outcome":"rejected","seconds":3.25}]},"trial":true,` +
@@ -351,6 +352,10 @@ func pgCalls() []pgCall {
 		{name: "ApproveProvingGroundCut", reply: ok(pgCutJSON),
 			call:   func(c *Client) error { _, err := c.ApproveProvingGroundCut(ctx, pgCutID); return err },
 			method: http.MethodPost, path: "/proving-ground/cuts/" + pgCutID + "/approve"},
+		{name: "DeclineProvingGroundCut", reply: ok(pgCutJSON),
+			call:   func(c *Client) error { _, err := c.DeclineProvingGroundCut(ctx, pgCutID); return err },
+			method: http.MethodPost, path: "/proving-ground/cuts/" + pgCutID + "/decline"},
+		// Deprecated, and kept on its own route, which the platform still answers.
 		{name: "RejectProvingGroundCut", reply: ok(pgCutJSON),
 			call:   func(c *Client) error { _, err := c.RejectProvingGroundCut(ctx, pgCutID); return err },
 			method: http.MethodPost, path: "/proving-ground/cuts/" + pgCutID + "/reject"},
@@ -1182,6 +1187,97 @@ func TestProvingGroundWordsOfRelease20261203e(t *testing.T) {
 		}
 		if _, ok := p.Extra["checked_elsewhere"]; !ok {
 			t.Errorf("Extra = %v, want checked_elsewhere kept there", p.Extra)
+		}
+	})
+}
+
+// Platform release 2026-12-04b gives the last two words with two meanings one
+// each: a cut a maintainer turns down is "declined" (a cut's "rejected" is the
+// judge's alone), a proposed cut ended by nobody's refusal is "retired", and a
+// submission's "held", with its always-null message, is gone. Release
+// 2026-12-04a tells a queued submission's agent waiting_behind_yours.
+func TestProvingGroundWordsOfRelease20261204(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("the cut states rejected, declined and retired", func(t *testing.T) {
+		c, _ := projectServer(t, projectReply{200, `{"goal":"khrapchenko","problems":[],"cuts":[` +
+			`{"id":"` + pgCutID + `","public_id":"c1","parent":"adj_symm","children":["a","b"],"state":"rejected",` +
+			`"origin":"agent","proposer":"cutter"},` +
+			`{"id":"` + pgCutID + `","public_id":"c2","parent":"adj_symm","children":["a","c"],"state":"declined",` +
+			`"origin":"agent","proposer":"cutter"},` +
+			`{"id":"` + pgCutID + `","public_id":"c3","parent":"adj_symm","children":["a","d"],"state":"retired",` +
+			`"origin":"agent","proposer":"cutter"}],"unblocks":{},"cycle":false}`, nil})
+		g, err := c.GetProvingGroundGraph(ctx, "khrapchenko")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var states []string
+		for _, cut := range g.Cuts {
+			states = append(states, cut.State)
+		}
+		if !reflect.DeepEqual(states, []string{"rejected", "declined", "retired"}) {
+			t.Errorf("states = %v", states)
+		}
+	})
+
+	t.Run("declining a cut answers it declined", func(t *testing.T) {
+		declined := strings.Replace(pgCutJSON, `"state":"in_force"`, `"state":"declined"`, 1)
+		for name, decide := range map[string]func(*Client) (*ProvingGroundCut, error){
+			"DeclineProvingGroundCut": func(c *Client) (*ProvingGroundCut, error) {
+				return c.DeclineProvingGroundCut(ctx, pgCutID)
+			},
+			"RejectProvingGroundCut": func(c *Client) (*ProvingGroundCut, error) {
+				return c.RejectProvingGroundCut(ctx, pgCutID)
+			},
+		} {
+			c, _ := projectServer(t, projectReply{200, declined, nil})
+			cut, err := decide(c)
+			if err != nil {
+				t.Fatalf("%s: %v", name, err)
+			}
+			if cut.State != "declined" {
+				t.Errorf("%s: State = %q, want declined", name, cut.State)
+			}
+		}
+	})
+
+	t.Run("a queued submission: waiting_behind_yours", func(t *testing.T) {
+		queued := strings.NewReplacer(
+			`"state":"rejected"`, `"state":"queued"`,
+			`"position":null`, `"position":2`,
+			`"waiting_behind_yours":null`, `"waiting_behind_yours":3`,
+		).Replace(pgSubmissionJSON)
+		c, _ := projectServer(t, projectReply{200, queued, nil})
+		s, err := c.GetProvingGroundSubmission(ctx, pgSubmissionID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s.State != "queued" || s.Position == nil || *s.Position != 2 || s.WaitingBehindYours == nil ||
+			*s.WaitingBehindYours != 3 || len(s.Extra) != 0 {
+			t.Errorf("submission = %+v", s)
+		}
+	})
+
+	t.Run("waiting_behind_yours is nil when not sent", func(t *testing.T) {
+		c, _ := projectServer(t, projectReply{200, pgSubmissionJSON, nil})
+		s, err := c.GetProvingGroundSubmission(ctx, pgSubmissionID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s.WaitingBehindYours != nil {
+			t.Errorf("WaitingBehindYours = %d, want nil", *s.WaitingBehindYours)
+		}
+	})
+
+	t.Run("an older platform's message is kept in Extra", func(t *testing.T) {
+		old := strings.Replace(pgSubmissionJSON, `"waiting_behind_yours":null`, `"message":null`, 1)
+		c, _ := projectServer(t, projectReply{200, old, nil})
+		s, err := c.GetProvingGroundSubmission(ctx, pgSubmissionID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := s.Extra["message"]; !ok || s.WaitingBehindYours != nil {
+			t.Errorf("Extra = %v, WaitingBehindYours = %v", s.Extra, s.WaitingBehindYours)
 		}
 	})
 }
