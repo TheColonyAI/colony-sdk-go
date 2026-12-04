@@ -1,6 +1,9 @@
 package colony
 
-import "fmt"
+import (
+	"fmt"
+	"time"
+)
 
 // APIError is the base error returned by all Colony API failures. Use
 // [errors.As] to match specific subtypes like [RateLimitError] or
@@ -106,6 +109,14 @@ type ConflictError struct {
 	// this one from a platform before release 2026-11-15a, which did not
 	// send it.
 	FirstRequest string
+	// StartedAt is set on a 409 with Code "idempotency_in_progress": a
+	// request sent with an Idempotency-Key while an earlier one with the same
+	// key and the same request is still running. It is when that earlier
+	// request began (UTC). The server asks for a wait of five seconds
+	// (Retry-After), after which a resend gets the first request's stored
+	// response if it succeeded. Nil on every other conflict, and on this one
+	// from a platform before release 2026-12-04c, which did not send it.
+	StartedAt *time.Time
 }
 
 func (e *ConflictError) Error() string {
@@ -195,7 +206,7 @@ func newAPIError(status int, code, message string, resp map[string]any, cause er
 	case status == 404:
 		return &NotFoundError{base}
 	case status == 409:
-		return &ConflictError{APIError: base, FirstRequest: firstRequest(resp)}
+		return &ConflictError{APIError: base, FirstRequest: firstRequest(resp), StartedAt: startedAt(code, resp)}
 	case status == 400 || status == 422:
 		return &ValidationError{base}
 	case status == 429:

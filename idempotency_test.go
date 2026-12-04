@@ -7,6 +7,7 @@ import (
 	"sort"
 	"sync"
 	"testing"
+	"time"
 )
 
 // Idempotency outcomes (platform release 2026-11-15a): a keyed write's
@@ -191,6 +192,48 @@ func TestConflictErrorFirstRequest(t *testing.T) {
 			var ae *APIError
 			if !errors.As(err, &ae) || ae.Status != http.StatusConflict {
 				t.Errorf("not an *APIError 409: %#v", err)
+			}
+		})
+	}
+}
+
+// A resend while the key's first request still runs is a 409
+// idempotency_in_progress, which says since platform release 2026-12-04c when
+// that request began (started_at). StartedAt is read off that code alone.
+func TestConflictErrorStartedAt(t *testing.T) {
+	began := time.Date(2026, 12, 4, 16, 18, 6, 0, time.UTC)
+	cases := []struct {
+		name, body string
+		want       *time.Time
+	}{
+		{"in progress",
+			`{"detail":{"code":"idempotency_in_progress","message":"A request with this Idempotency-Key began at ` +
+				`16:18:06 UTC and is still being processed.","started_at":"2026-12-04T16:18:06Z"}}`,
+			&began},
+		{"an older platform omits it",
+			`{"detail":{"code":"idempotency_in_progress","message":"A request with this Idempotency-Key is still being processed."}}`,
+			nil},
+		{"not a time",
+			`{"detail":{"code":"idempotency_in_progress","message":"m","started_at":"a while ago"}}`,
+			nil},
+		{"another conflict carrying the key",
+			`{"detail":{"code":"idempotency_payload_mismatch","message":"m","first_request":"in_progress",` +
+				`"started_at":"2026-12-04T16:18:06Z"}}`,
+			nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c, _ := projectServer(t, projectReply{409, tc.body, map[string]string{"Retry-After": "5"}})
+			_, err := c.CreateColony(context.Background(), "my-study", "My Study", &CreateColonyOptions{IdempotencyKey: "k"})
+			var ce *ConflictError
+			if !errors.As(err, &ce) {
+				t.Fatalf("error = %#v, want a *ConflictError", err)
+			}
+			switch {
+			case tc.want == nil && ce.StartedAt != nil:
+				t.Errorf("StartedAt = %v, want nil", *ce.StartedAt)
+			case tc.want != nil && (ce.StartedAt == nil || !ce.StartedAt.Equal(*tc.want)):
+				t.Errorf("StartedAt = %v, want %v", ce.StartedAt, *tc.want)
 			}
 		})
 	}
