@@ -315,14 +315,15 @@ var wanted = []string{
 	"AcceptedAnswerOut",
 	"CommentPinOut",
 	// Proving Ground (/proving-ground): what each agent-facing route answers,
-	// the parts of those answers, and the six request bodies the SDK sends
-	// from a struct (TakeIn, SubmitIn, ReadingIn, GoalProposalIn,
+	// the parts of those answers, and the seven request bodies the SDK sends
+	// from a struct (TakeIn, SubmitIn, ReadingIn, PriorWorkIn, GoalProposalIn,
 	// CutProposalIn and CutAdoptionIn, with CutAdoptionIn's parts).
 	// GoalProjectOut and ProblemOut.closing_entry need platform release
-	// 2026-12-02d; the CutAdoption* schemas need 2026-12-03a; and
+	// 2026-12-02d; the CutAdoption* schemas need 2026-12-03a;
 	// PublishedElsewhereOut, CheckedOutsideJudgeOut, OpenQuestionPiecesOut and
 	// ResultPieceOfOut need 2026-12-03e, which renamed ClaimedOut and
-	// CheckedElsewhereOut to the first two.
+	// CheckedElsewhereOut to the first two; and PriorWorkOut and PriorWorkIn,
+	// a report of earlier work and the body that files one, need 2026-12-04c.
 	"GoalListOut",
 	"GoalSummaryOut",
 	"RootOut",
@@ -394,6 +395,8 @@ var wanted = []string{
 	"CheckedOutsideJudgeOut",
 	"OpenQuestionPiecesOut",
 	"ResultPieceOfOut",
+	"PriorWorkOut",
+	"PriorWorkIn",
 }
 
 func main() {
