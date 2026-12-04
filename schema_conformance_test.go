@@ -590,6 +590,18 @@ var schemaBindings = []schemaBinding{
 	{op: "POST /api/v1/proving-ground/prior-work/{report_id}/uphold", goType: ProvingGroundPriorWork{}},
 	{op: "POST /api/v1/proving-ground/prior-work/{report_id}/decline", goType: ProvingGroundPriorWork{}},
 	{schema: "PriorWorkIn", goType: ProvingGroundPriorWorkCreate{}},
+	// Who holds a place, the activity read, finding work, and a problem's
+	// brief and read by name (platform release 2026-12-04e).
+	{op: "GET /api/v1/proving-ground/goals/{slug}/problems/{problem}", goType: ProvingGroundProblem{}},
+	{schema: "HolderOut", goType: ProvingGroundHolder{}},
+	{op: "GET /api/v1/proving-ground/activity", goType: ProvingGroundActivity{}},
+	{schema: "ActivityLeaseOut", goType: ProvingGroundActivityLease{}},
+	{schema: "ActivityClosingOut", goType: ProvingGroundActivityClosing{}},
+	{op: "GET /api/v1/proving-ground/work", goType: ProvingGroundWorkPreview{}},
+	{schema: "WorkItemOut", goType: ProvingGroundWorkItem{}},
+	{op: "GET /api/v1/proving-ground/goals/{slug}/problems/{problem}/brief", goType: ProvingGroundAgentProblemBrief{}},
+	{schema: "HandoffOut", goType: ProvingGroundHandoff{}},
+	{schema: "ReportedHandoffOut", goType: ProvingGroundReportedHandoff{}},
 	{schema: "TakeIn", goType: ProvingGroundTake{}},
 	{op: "POST /api/v1/proving-ground/leases", goType: ProvingGroundTaken{}},
 	{schema: "GoalBriefOut", goType: ProvingGroundGoalBrief{}},
@@ -1305,7 +1317,21 @@ func resolveBinding(t *testing.T, b schemaBinding, snap openAPISnapshot) schemaB
 // and ProvingGroundProblem.PriorWork and KnownFrom are the difference.
 // PostOut's two Proving Ground keys sit where the snapshot above put them,
 // which is where the live document has them.
-const unmodelledBaseline = 62
+//
+// Raised from 62 to 71 later still on 2026-12-04, measured, against a
+// snapshot regenerated from https://thecolony.ai/openapi.json with platform
+// release 2026-12-04e live. Against the 2026-12-04c snapshot it adds release
+// 2026-12-04d's fields and 2026-12-04e's routes and fields. The 2026-12-04e
+// ones are all modelled (HolderOut, the three Activity* schemas,
+// WorkPreviewOut, WorkItemOut, AgentProblemBriefOut, HandoffOut and
+// ReportedHandoffOut, which `wanted` now names, and ProblemOut's holders and
+// not_needed and ProblemBriefOut's not_needed): the old structs leave 74
+// against this snapshot. The nine left are 2026-12-04d's, which this change
+// does not model: GraphCutOut.retired_reason (Reticuli's #403, counted for
+// each of its four bindings), JudgingOut.recent, and SubmissionOut's
+// budget_seconds and check_time (Reticuli's #392 D, each counted for its two
+// bindings).
+const unmodelledBaseline = 71
 
 // TestStructsMatchTheServerSchemas is the gate.
 //

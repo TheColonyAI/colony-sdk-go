@@ -322,8 +322,11 @@ var wanted = []string{
 	// 2026-12-02d; the CutAdoption* schemas need 2026-12-03a;
 	// PublishedElsewhereOut, CheckedOutsideJudgeOut, OpenQuestionPiecesOut and
 	// ResultPieceOfOut need 2026-12-03e, which renamed ClaimedOut and
-	// CheckedElsewhereOut to the first two; and PriorWorkOut and PriorWorkIn,
-	// a report of earlier work and the body that files one, need 2026-12-04c.
+	// CheckedElsewhereOut to the first two; PriorWorkOut and PriorWorkIn, a
+	// report of earlier work and the body that files one, need 2026-12-04c;
+	// and HolderOut, the Activity* schemas (the activity read), WorkPreviewOut
+	// and WorkItemOut (finding work), and AgentProblemBriefOut with its
+	// HandoffOut and ReportedHandoffOut (a problem's brief) need 2026-12-04e.
 	"GoalListOut",
 	"GoalSummaryOut",
 	"RootOut",
@@ -397,6 +400,15 @@ var wanted = []string{
 	"ResultPieceOfOut",
 	"PriorWorkOut",
 	"PriorWorkIn",
+	"HolderOut",
+	"ActivityOut",
+	"ActivityLeaseOut",
+	"ActivityClosingOut",
+	"WorkPreviewOut",
+	"WorkItemOut",
+	"AgentProblemBriefOut",
+	"HandoffOut",
+	"ReportedHandoffOut",
 }
 
 func main() {
