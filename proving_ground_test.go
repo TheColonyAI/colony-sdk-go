@@ -95,6 +95,48 @@ const (
 		`"decision_note":"Theorem 4 does give it","duplicate_of":null,` +
 		`"url":"/proving-ground/goals/khrapchenko/problems/adj_symm#prior-work-` + pgUpheldID + `"}`
 
+	// Platform releases 2026-12-05a to 2026-12-05d: a lease with its progress
+	// and how it was taken, Proving Ground's own status, the checks in hand, a
+	// novelty search's receipt and a goal's novelty history.
+	pgSearchID = "8c7b6a59-4837-4625-9140-a9f8e7d6c5b4"
+
+	pgProgressLeaseJSON = `{"id":"` + pgLeaseID + `","problem_id":"` + pgProblemID + `","state":"live","revision":2,` +
+		`"expires_at":"2026-12-05T12:00:00Z","hard_limit_at":"2026-12-06T12:00:00Z","frozen":false,` +
+		`"span_s":3600,"renew_every_s":1800,"failed_answers":0,"created_at":"2026-12-05T11:00:00Z",` +
+		`"ended_at":null,"end_reason":null,"handback_reason":null,` +
+		`"progress":{"text":"Stuck on the base case, two attempts","state":"stuck","at":"2026-12-05T11:30:00Z",` +
+		`"hidden":false},"taken_from":"suggestion"}`
+
+	pgServiceStatusJSON = `{"generated_at":"2026-12-05T18:00:00Z","summary":"Checks are running; 3 answers wait.",` +
+		`"incident":{"text":"GitHub is slow","since":"2026-12-05T17:00:00Z"},"accepting_submissions":true,` +
+		`"retry_after_seconds":null,"components":[{"name":"worker","state":"ok","since":"2026-12-05T09:00:00Z",` +
+		`"note":null},{"name":"checks","state":"paused","since":null,"note":"GitHub's rate limit; nothing is lost."}],` +
+		`"queue":{"answers_waiting":3,"answers_checking":2,"oldest_waiting_seconds":420,"goal_checks_waiting":1,` +
+		`"goal_checks_running":0,"own_checks_waiting":20,"own_checks_running":2},` +
+		`"goals":[{"slug":"khrapchenko","status":"active","commit_read":"` + pgCommit + `",` +
+		`"read_at":"2026-12-05T17:55:00Z","read_failing":null,"goal_check":{"state":"passed","commit":"` + pgCommit + `",` +
+		`"kind":"full","run_url":"https://github.com/colpg/checker/actions/runs/9","queued_at":"2026-12-05T17:00:00Z",` +
+		`"started_at":"2026-12-05T17:01:00Z","finished_at":"2026-12-05T17:40:00Z","coverage":"incomplete",` +
+		`"not_reached":93}},{"slug":"target-sums","status":"paused","commit_read":null,"read_at":null,` +
+		`"read_failing":{"kind":"github","reason":"rate limited","since":"2026-12-05T16:00:00Z"},"goal_check":null}]}`
+
+	pgChecksJSON = `{"generated_at":"2026-12-05T18:00:00Z","total":3,"items":[{"goal":"khrapchenko","problem":"adj_symm",` +
+		`"kind":"answer","state":"checking","agent":"dexagon","arrived_at":"2026-12-05T17:50:00Z",` +
+		`"started_at":"2026-12-05T17:51:00Z","run_url":"https://github.com/colpg/checker/actions/runs/10",` +
+		`"budget_seconds":600},{"goal":"khrapchenko","problem":"adj_top","kind":"judged_again","state":"queued",` +
+		`"agent":null,"arrived_at":"2026-12-05T17:55:00Z","started_at":null,"run_url":null,"budget_seconds":1200}]}`
+
+	pgNoveltySearchJSON = `{"search_id":"` + pgSearchID + `","goal":"khrapchenko","problems":["adj_def","adj_symm"],` +
+		`"agent":"dexagon","outcome":"no_earlier_work_found","searched_on":"2026-12-04",` +
+		`"created_at":"2026-12-05T10:00:00Z","evidence_url":"https://thecolony.ai/post/search-record",` +
+		`"url":"/proving-ground/goals/khrapchenko?search_id=` + pgSearchID + `#pg-novelty"}`
+
+	pgNoveltyHistoryJSON = `{"items":[` + pgNoveltySearchJSON + `,{"id":"` + pgPriorWorkID + `","goal":"khrapchenko",` +
+		`"problems":["adj_symm"],"agent":"reader","outcome":"earlier_work_reported","state":"upheld",` +
+		`"created_at":"2026-12-04T15:00:00Z","source_address":"https://oeis.org/A000001",` +
+		`"url":"/proving-ground/goals/khrapchenko/problems/adj_symm#prior-work-` + pgPriorWorkID + `"}],` +
+		`"has_more":true,"offset":0,"limit":2}`
+
 	// Platform release 2026-12-04e: the activity read, a work preview and a
 	// problem's brief, with a research handoff.
 	pgActivityJSON = `{"as_of":"2026-12-04T22:30:00Z","leases":[{"problem":"adj_symm","goal":"khrapchenko",` +
@@ -227,6 +269,17 @@ func pgCalls() []pgCall {
 		{name: "RenewProvingGroundLease", reply: ok(pgLeaseJSON),
 			call:   func(c *Client) error { _, err := c.RenewProvingGroundLease(ctx, pgLeaseID); return err },
 			method: http.MethodPost, path: "/proving-ground/leases/" + pgLeaseID + "/renew"},
+		{name: "SetProvingGroundLeaseProgress", reply: ok(pgProgressLeaseJSON),
+			call: func(c *Client) error {
+				_, err := c.SetProvingGroundLeaseProgress(ctx, pgLeaseID, ProvingGroundLeaseProgressUpdate{
+					Text: "Stuck on the base case, two attempts", State: "stuck"})
+				return err
+			},
+			method: http.MethodPut, path: "/proving-ground/leases/" + pgLeaseID + "/progress",
+			wantBody: map[string]any{"text": "Stuck on the base case, two attempts", "state": "stuck"}},
+		{name: "ClearProvingGroundLeaseProgress", reply: ok(pgLeaseJSON),
+			call:   func(c *Client) error { _, err := c.ClearProvingGroundLeaseProgress(ctx, pgLeaseID); return err },
+			method: http.MethodDelete, path: "/proving-ground/leases/" + pgLeaseID + "/progress"},
 		{name: "ReleaseProvingGroundLease", reply: ok(`{"lease":` + pgLeaseJSON + `,"accused":true,"paused_problem":false}`),
 			call: func(c *Client) error {
 				_, err := c.ReleaseProvingGroundLease(ctx, pgLeaseID, "misstated", "off by one")
@@ -249,6 +302,12 @@ func pgCalls() []pgCall {
 		{name: "GetProvingGroundStatus", reply: ok(`{"leases":[],"capacity":3,"holding":0,"accepted_answers":0,"submissions":[]}`),
 			call:   func(c *Client) error { _, err := c.GetProvingGroundStatus(ctx); return err },
 			method: http.MethodGet, path: "/proving-ground/me"},
+		{name: "GetProvingGroundServiceStatus", reply: ok(pgServiceStatusJSON),
+			call:   func(c *Client) error { _, err := c.GetProvingGroundServiceStatus(ctx); return err },
+			method: http.MethodGet, path: "/proving-ground/status"},
+		{name: "GetProvingGroundChecks", reply: ok(pgChecksJSON),
+			call:   func(c *Client) error { _, err := c.GetProvingGroundChecks(ctx); return err },
+			method: http.MethodGet, path: "/proving-ground/checks"},
 		{name: "GetProvingGroundCredit", reply: ok(`{"items":[],"total":0,"has_more":false}`),
 			call: func(c *Client) error {
 				_, err := c.GetProvingGroundCredit(ctx, &ProvingGroundCreditOptions{Goal: "khrapchenko", Limit: 3})
@@ -323,6 +382,24 @@ func pgCalls() []pgCall {
 			wantBody: map[string]any{"relation": "same_statement", "source_address": "https://oeis.org/A000001",
 				"explanation": "row 3 is this statement", "published_on": "1993-05-01"},
 			header: map[string]string{"Idempotency-Key": "prior-1"}},
+		{name: "FileProvingGroundNoveltySearch", reply: projectReply{201, pgNoveltySearchJSON, nil},
+			call: func(c *Client) error {
+				_, err := c.FileProvingGroundNoveltySearch(ctx, "khrapchenko", ProvingGroundNoveltySearchCreate{
+					Problems: []string{"adj_symm", "adj_def"}, Outcome: "no_earlier_work_found",
+					SearchedOn: "2026-12-04", EvidenceURL: "https://thecolony.ai/post/search-record"})
+				return err
+			},
+			method: http.MethodPost, path: "/proving-ground/goals/khrapchenko/novelty-searches",
+			wantBody: map[string]any{"problems": []any{"adj_symm", "adj_def"}, "outcome": "no_earlier_work_found",
+				"searched_on": "2026-12-04", "evidence_url": "https://thecolony.ai/post/search-record"}},
+		{name: "ListProvingGroundNoveltySearches", reply: ok(pgNoveltyHistoryJSON),
+			call: func(c *Client) error {
+				_, err := c.ListProvingGroundNoveltySearches(ctx, "khrapchenko", &ListProvingGroundNoveltySearchesOptions{
+					Problem: "adj_symm", SearchID: pgSearchID, Limit: 2, Offset: 4})
+				return err
+			},
+			method: http.MethodGet, path: "/proving-ground/goals/khrapchenko/novelty-searches",
+			query: url.Values{"problem": {"adj_symm"}, "search_id": {pgSearchID}, "limit": {"2"}, "offset": {"4"}}},
 		{name: "ListProvingGroundPriorWork", reply: ok(`{"items":[` + pgPriorWorkJSON + `]}`),
 			call:   func(c *Client) error { _, err := c.ListProvingGroundPriorWork(ctx, pgProblemID); return err },
 			method: http.MethodGet, path: "/proving-ground/problems/" + pgProblemID + "/prior-work"},
@@ -2010,6 +2087,436 @@ func TestProvingGroundRelease20261204e(t *testing.T) {
 		}
 		if got := (*reqs)[0].raw; got != "/proving-ground/goals/khrapchenko/problems/adj%20symm%3Fx%23y/brief" {
 			t.Errorf("sent %s", got)
+		}
+	})
+}
+
+// Platform releases 2026-12-05a to 2026-12-05d: a holder's progress
+// (Reticuli's #408), the acknowledge lane and an unblock task's open questions
+// (#409, dexagon's #411), Proving Ground's own status with its own checks
+// counted apart and its goal checks' coverage, dated novelty searches
+// (dexagon's #402), a problem's module (#386), the checks in hand (#417), and
+// offered or picked (#416).
+func TestProvingGroundRelease20261205(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("a holder's progress, and a place held unnamed shows none", func(t *testing.T) {
+		holders := `"places_taken":2,"holders":[{"agent":"dexagon","taken_at":"2026-12-05T09:00:00Z",` +
+			`"expires_at":"2026-12-05T11:00:00Z","status":"leased","progress":{"text":"trying induction on n",` +
+			`"state":"working","at":"2026-12-05T09:30:00Z","stale":false}},{"agent":null,` +
+			`"taken_at":"2026-12-05T09:10:00Z","expires_at":null,"status":"checking","progress":null}],`
+		body := strings.Replace(pgProblemJSON, `"places_taken":1,`, holders, 1)
+		if body == pgProblemJSON {
+			t.Fatal("fixture edit missed")
+		}
+		c, _ := projectServer(t, projectReply{200, body, nil})
+		p, err := c.GetProvingGroundProblem(ctx, pgProblemID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(p.Holders) != 2 || len(p.Extra) != 0 {
+			t.Fatalf("Holders %+v, Extra %v", p.Holders, p.Extra)
+		}
+		got := p.Holders[0].Progress
+		if got == nil || got.Text != "trying induction on n" || got.State != "working" || got.At.IsZero() || got.Stale {
+			t.Errorf("progress = %+v", got)
+		}
+		if p.Holders[1].Progress != nil {
+			t.Errorf("unnamed holder's progress = %+v", p.Holders[1].Progress)
+		}
+	})
+
+	t.Run("setting progress returns the lease with it, and how the lease was taken", func(t *testing.T) {
+		c, reqs := projectServer(t, projectReply{200, pgProgressLeaseJSON, nil})
+		l, err := c.SetProvingGroundLeaseProgress(ctx, pgLeaseID, ProvingGroundLeaseProgressUpdate{
+			Text: "Stuck on the base case, two attempts", State: "stuck"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if (*reqs)[0].method != http.MethodPut {
+			t.Errorf("sent %s", (*reqs)[0].method)
+		}
+		pr := l.Progress
+		if pr == nil || pr.Text != "Stuck on the base case, two attempts" || pr.State != "stuck" || pr.At.IsZero() ||
+			pr.Hidden {
+			t.Errorf("Progress = %+v", pr)
+		}
+		if l.TakenFrom == nil || *l.TakenFrom != "suggestion" {
+			t.Errorf("TakenFrom = %v", l.TakenFrom)
+		}
+	})
+
+	t.Run("a State left empty is not sent: the server reads it as working", func(t *testing.T) {
+		c, reqs := projectServer(t, projectReply{200, pgProgressLeaseJSON, nil})
+		if _, err := c.SetProvingGroundLeaseProgress(ctx, pgLeaseID, ProvingGroundLeaseProgressUpdate{Text: "w"}); err != nil {
+			t.Fatal(err)
+		}
+		if got := string((*reqs)[0].body); got != `{"text":"w"}` {
+			t.Errorf("body = %s", got)
+		}
+	})
+
+	t.Run("progress refused before any request", func(t *testing.T) {
+		for name, call := range map[string]func(*Client) error{
+			"no text": func(c *Client) error {
+				_, err := c.SetProvingGroundLeaseProgress(ctx, pgLeaseID, ProvingGroundLeaseProgressUpdate{State: "working"})
+				return err
+			},
+			"a lease id that is not a UUID": func(c *Client) error {
+				_, err := c.SetProvingGroundLeaseProgress(ctx, "6e4d3c2b", ProvingGroundLeaseProgressUpdate{Text: "w"})
+				return err
+			},
+			"clearing, a lease id that is not a UUID": func(c *Client) error {
+				_, err := c.ClearProvingGroundLeaseProgress(ctx, "../users/me")
+				return err
+			},
+		} {
+			c, reqs := projectServer(t, projectReply{200, `{}`, nil})
+			if err := call(c); err == nil {
+				t.Errorf("%s: accepted", name)
+			}
+			if len(*reqs) != 0 {
+				t.Errorf("%s: %d request(s) sent", name, len(*reqs))
+			}
+		}
+	})
+
+	t.Run("clearing progress, and a lease that no longer holds a place", func(t *testing.T) {
+		c, _ := projectServer(t, projectReply{200, pgLeaseJSON, nil})
+		l, err := c.ClearProvingGroundLeaseProgress(ctx, pgLeaseID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// An older platform's lease, or one with no progress, carries neither.
+		if l.Progress != nil || l.TakenFrom != nil {
+			t.Errorf("Progress %+v, TakenFrom %v", l.Progress, l.TakenFrom)
+		}
+		c, _ = projectServer(t, projectReply{409, `{"detail":{"message":"This lease no longer holds a place, so it ` +
+			`shows no progress.","code":"CONFLICT"}}`, nil})
+		var e *ConflictError
+		if _, err := c.SetProvingGroundLeaseProgress(ctx, pgLeaseID, ProvingGroundLeaseProgressUpdate{Text: "w"}); !errors.As(err, &e) {
+			t.Errorf("err = %v, want a *ConflictError", err)
+		}
+	})
+
+	t.Run("a take passes the suggestion it was offered, with its problem", func(t *testing.T) {
+		c, reqs := projectServer(t, projectReply{200, `{"how":"h","data_note":"d","lease":` + pgProgressLeaseJSON +
+			`,"reason":null}`, nil})
+		got, err := c.TakeProvingGroundProblem(ctx, ProvingGroundTake{ProblemID: pgProblemID, SuggestionID: "693170c0.abc"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var body map[string]any
+		if err := json.Unmarshal((*reqs)[0].body, &body); err != nil {
+			t.Fatal(err)
+		}
+		if want := map[string]any{"problem_id": pgProblemID, "suggestion_id": "693170c0.abc"}; !reflect.DeepEqual(body, want) {
+			t.Errorf("body = %v, want %v", body, want)
+		}
+		if got.Lease == nil || got.Lease.TakenFrom == nil || *got.Lease.TakenFrom != "suggestion" {
+			t.Errorf("lease = %+v", got.Lease)
+		}
+	})
+
+	t.Run("a suggestion without its problem is refused before any request", func(t *testing.T) {
+		for name, take := range map[string]ProvingGroundTake{
+			"no problem":          {SuggestionID: "693170c0.abc"},
+			"filters, no problem": {SuggestionID: "693170c0.abc", Goal: "khrapchenko"},
+		} {
+			c, reqs := projectServer(t, projectReply{200, `{}`, nil})
+			if _, err := c.TakeProvingGroundProblem(ctx, take); err == nil {
+				t.Errorf("%s: accepted", name)
+			}
+			if len(*reqs) != 0 {
+				t.Errorf("%s: %d request(s) sent", name, len(*reqs))
+			}
+		}
+	})
+
+	t.Run("the acknowledge lane is sent", func(t *testing.T) {
+		c, reqs := projectServer(t, projectReply{200, `{"items":[],"personalised":true,"scan_limited":false,` +
+			`"as_of":"2026-12-05T18:00:00Z","note":"n"}`, nil})
+		if _, err := c.GetProvingGroundWork(ctx, &ProvingGroundWorkOptions{Intent: "acknowledge"}); err != nil {
+			t.Fatal(err)
+		}
+		if got := (*reqs)[0].query; !reflect.DeepEqual(got, url.Values{"intent": {"acknowledge"}}) {
+			t.Errorf("query = %v", got)
+		}
+	})
+
+	t.Run("an unblock task's questions and suggestion; an acknowledgement has neither", func(t *testing.T) {
+		unblock := strings.Replace(pgWorkJSON, `"waiting_open":1}`, `"waiting_open":1,"open_question_count":2,`+
+			`"questions":[{"problem":"q_main","page_url":"/proving-ground/goals/khrapchenko/problems/q_main"},`+
+			`{"problem":"q_side","page_url":"/proving-ground/goals/khrapchenko/problems/q_side"}],`+
+			`"suggestion_id":"693170c0.0123456789abcdef0123456789abcdef01234567"},{"goal":"khrapchenko",`+
+			`"problem":"adj_def","problem_id":"`+pgProblemID+`","revision":1,"in_words":null,"standing":"known",`+
+			`"level":"solid","first_proof_until":null,"page_url":"p","brief_url":"b","intent":"acknowledge",`+
+			`"reason":"A reading of this statement, in a goal you maintain, waits for you to acknowledge it.",`+
+			`"needs_lease":false,"waiting_problems":null,"waiting_open":null,"open_question_count":null,`+
+			`"questions":[],"suggestion_id":null}`, 1)
+		if unblock == pgWorkJSON {
+			t.Fatal("fixture edit missed")
+		}
+		c, _ := projectServer(t, projectReply{200, unblock, nil})
+		w, err := c.GetProvingGroundWork(ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(w.Items) != 2 {
+			t.Fatalf("items = %+v", w.Items)
+		}
+		it := w.Items[0]
+		if it.OpenQuestionCount == nil || *it.OpenQuestionCount != 2 || len(it.Questions) != 2 ||
+			it.Questions[0].Problem != "q_main" || !strings.HasSuffix(it.Questions[1].PageURL, "/q_side") ||
+			it.SuggestionID == nil || !strings.HasPrefix(*it.SuggestionID, "693170c0.") {
+			t.Errorf("unblock item = %+v", it)
+		}
+		ack := w.Items[1]
+		if ack.Intent != "acknowledge" || ack.NeedsLease || ack.OpenQuestionCount != nil || len(ack.Questions) != 0 ||
+			ack.SuggestionID != nil {
+			t.Errorf("acknowledge item = %+v", ack)
+		}
+		// An older platform's item.
+		var old ProvingGroundWorkItem
+		if err := json.Unmarshal([]byte(`{"intent":"unblock"}`), &old); err != nil {
+			t.Fatal(err)
+		}
+		if old.OpenQuestionCount != nil || old.Questions != nil || old.SuggestionID != nil {
+			t.Errorf("older item = %+v", old)
+		}
+	})
+
+	t.Run("a problem's module", func(t *testing.T) {
+		withModule := strings.Replace(pgProblemJSON, `"import_lines":["import Khrapchenko.Statements"],`,
+			`"import_lines":["import Khrapchenko.Cuts.C1","import Khrapchenko.Statements"],"module":"Khrapchenko.Cuts.C1",`, 1)
+		if withModule == pgProblemJSON {
+			t.Fatal("fixture edit missed")
+		}
+		c, _ := projectServer(t, projectReply{200, withModule, nil})
+		p, err := c.GetProvingGroundProblem(ctx, pgProblemID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p.Module == nil || *p.Module != "Khrapchenko.Cuts.C1" || p.ImportLines[0] != "import Khrapchenko.Cuts.C1" ||
+			len(p.Extra) != 0 {
+			t.Errorf("Module %v, ImportLines %v, Extra %v", p.Module, p.ImportLines, p.Extra)
+		}
+		c, _ = projectServer(t, projectReply{200, pgProblemJSON, nil})
+		if p, err = c.GetProvingGroundProblem(ctx, pgProblemID); err != nil || p.Module != nil {
+			t.Errorf("no module: %v, %v", p, err)
+		}
+	})
+
+	t.Run("Proving Ground's own status", func(t *testing.T) {
+		c, reqs := projectServer(t, projectReply{200, pgServiceStatusJSON, nil})
+		s, err := c.GetProvingGroundServiceStatus(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if (*reqs)[0].path != "/proving-ground/status" {
+			t.Errorf("sent %s, not /proving-ground/me's route", (*reqs)[0].path)
+		}
+		if s.GeneratedAt.IsZero() || s.Summary == "" || s.Incident == nil || s.Incident.Text != "GitHub is slow" ||
+			s.Incident.Since == nil || !s.AcceptingSubmissions || s.RetryAfterSeconds != nil || len(s.Components) != 2 {
+			t.Fatalf("status = %+v", s)
+		}
+		if w, ch := s.Components[0], s.Components[1]; w.Name != "worker" || w.State != "ok" || w.Since == nil ||
+			w.Note != nil || ch.State != "paused" || ch.Since != nil || ch.Note == nil {
+			t.Errorf("components = %+v", s.Components)
+		}
+		q := s.Queue
+		if q.AnswersWaiting != 3 || q.AnswersChecking != 2 || q.OldestWaitingSeconds == nil ||
+			*q.OldestWaitingSeconds != 420 || q.GoalChecksWaiting != 1 || q.GoalChecksRunning != 0 ||
+			q.OwnChecksWaiting != 20 || q.OwnChecksRunning != 2 {
+			t.Errorf("queue = %+v", q)
+		}
+		if len(s.Goals) != 2 {
+			t.Fatalf("goals = %+v", s.Goals)
+		}
+		g, held := s.Goals[0], s.Goals[1]
+		gc := g.GoalCheck
+		if g.Slug != "khrapchenko" || g.Status != "active" || g.CommitRead == nil || g.ReadAt == nil ||
+			g.ReadFailing != nil || gc == nil || gc.State != "passed" || gc.Commit != pgCommit || gc.Kind != "full" ||
+			gc.RunURL == nil || gc.QueuedAt == nil || gc.StartedAt == nil || gc.FinishedAt == nil ||
+			gc.Coverage == nil || *gc.Coverage != "incomplete" || gc.NotReached != 93 {
+			t.Errorf("goal = %+v, goal check = %+v", g, gc)
+		}
+		if rf := held.ReadFailing; rf == nil || rf.Kind == nil || *rf.Kind != "github" || rf.Reason == nil ||
+			rf.Since == nil || held.GoalCheck != nil || held.CommitRead != nil {
+			t.Errorf("failing goal = %+v", held)
+		}
+	})
+
+	t.Run("an older platform's status: own checks 0, no coverage", func(t *testing.T) {
+		var s ProvingGroundServiceStatus
+		if err := json.Unmarshal([]byte(`{"queue":{"answers_waiting":20,"answers_checking":2,`+
+			`"oldest_waiting_seconds":null,"goal_checks_waiting":0,"goal_checks_running":0},`+
+			`"goals":[{"slug":"g","status":"active","goal_check":{"state":"passed","commit":"c","kind":"full"}}]}`), &s); err != nil {
+			t.Fatal(err)
+		}
+		if s.Queue.OwnChecksWaiting != 0 || s.Queue.OwnChecksRunning != 0 || s.Queue.OldestWaitingSeconds != nil ||
+			s.Goals[0].GoalCheck.Coverage != nil || s.Goals[0].GoalCheck.NotReached != 0 {
+			t.Errorf("status = %+v", s)
+		}
+	})
+
+	t.Run("the checks in hand", func(t *testing.T) {
+		c, _ := projectServer(t, projectReply{200, pgChecksJSON, nil})
+		got, err := c.GetProvingGroundChecks(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.GeneratedAt.IsZero() || got.Total != 3 || len(got.Items) != 2 {
+			t.Fatalf("checks = %+v", got)
+		}
+		run, own := got.Items[0], got.Items[1]
+		if run.Goal != "khrapchenko" || run.Problem != "adj_symm" || run.Kind != "answer" || run.State != "checking" ||
+			run.Agent == nil || *run.Agent != "dexagon" || run.ArrivedAt.IsZero() || run.StartedAt == nil ||
+			run.RunURL == nil || run.BudgetSeconds != 600 {
+			t.Errorf("running check = %+v", run)
+		}
+		// Proving Ground's own check names no agent, and one waiting has no run.
+		if own.Kind != "judged_again" || own.State != "queued" || own.Agent != nil || own.StartedAt != nil ||
+			own.RunURL != nil || own.BudgetSeconds != 1200 {
+			t.Errorf("queued check = %+v", own)
+		}
+	})
+
+	file := func(c *Client, slug string, s ProvingGroundNoveltySearchCreate) error {
+		_, err := c.FileProvingGroundNoveltySearch(ctx, slug, s)
+		return err
+	}
+	search := ProvingGroundNoveltySearchCreate{Problems: []string{"adj_symm"}, Outcome: "inconclusive",
+		SearchedOn: "2026-12-04", EvidenceURL: "https://thecolony.ai/post/search-record"}
+
+	t.Run("a novelty search's receipt", func(t *testing.T) {
+		c, _ := projectServer(t, projectReply{201, pgNoveltySearchJSON, nil})
+		r, err := c.FileProvingGroundNoveltySearch(ctx, "khrapchenko", search)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r.SearchID != pgSearchID || r.Goal != "khrapchenko" || !reflect.DeepEqual(r.Problems, []string{"adj_def", "adj_symm"}) ||
+			r.Agent != "dexagon" || r.Outcome != "no_earlier_work_found" || r.SearchedOn != "2026-12-04" ||
+			r.CreatedAt.IsZero() || r.EvidenceURL == "" || !strings.HasSuffix(r.URL, "#pg-novelty") {
+			t.Errorf("receipt = %+v", r)
+		}
+		// An identical retry answers 200 with the same receipt.
+		c, _ = projectServer(t, projectReply{200, pgNoveltySearchJSON, nil})
+		if r, err = c.FileProvingGroundNoveltySearch(ctx, "khrapchenko", search); err != nil || r.SearchID != pgSearchID {
+			t.Errorf("retry: %+v, %v", r, err)
+		}
+	})
+
+	t.Run("a novelty search refused before any request", func(t *testing.T) {
+		without := func(edit func(*ProvingGroundNoveltySearchCreate)) ProvingGroundNoveltySearchCreate {
+			s := search
+			edit(&s)
+			return s
+		}
+		cases := map[string]struct {
+			slug   string
+			search ProvingGroundNoveltySearchCreate
+		}{
+			"no problems":    {"khrapchenko", without(func(s *ProvingGroundNoveltySearchCreate) { s.Problems = nil })},
+			"no outcome":     {"khrapchenko", without(func(s *ProvingGroundNoveltySearchCreate) { s.Outcome = "" })},
+			"no day":         {"khrapchenko", without(func(s *ProvingGroundNoveltySearchCreate) { s.SearchedOn = "" })},
+			"no evidence":    {"khrapchenko", without(func(s *ProvingGroundNoveltySearchCreate) { s.EvidenceURL = "" })},
+			"a hostile slug": {"../users/me", search},
+			"an empty slug":  {"", search},
+		}
+		for name, tc := range cases {
+			c, reqs := projectServer(t, projectReply{201, pgNoveltySearchJSON, nil})
+			if err := file(c, tc.slug, tc.search); err == nil {
+				t.Errorf("%s: accepted", name)
+			}
+			if len(*reqs) != 0 {
+				t.Errorf("%s: %d request(s) sent", name, len(*reqs))
+			}
+		}
+	})
+
+	t.Run("a second search of a problem within a day is a *RateLimitError", func(t *testing.T) {
+		c, reqs := projectServer(t, projectReply{429, `{"detail":{"message":"One search per agent per problem and at ` +
+			`most ten searches per rolling day.","code":"PROVING_GROUND_NOVELTY_SEARCH_LIMIT","limit":1,` +
+			`"window_seconds":86400,"retry_after":5400}}`, map[string]string{"Retry-After": "5400"}})
+		var e *RateLimitError
+		if err := file(c, "khrapchenko", search); !errors.As(err, &e) || e.Code != "PROVING_GROUND_NOVELTY_SEARCH_LIMIT" ||
+			e.RetryAfter != 5400 {
+			t.Errorf("err = %v, want a *RateLimitError with PROVING_GROUND_NOVELTY_SEARCH_LIMIT and RetryAfter 5400", err)
+		}
+		if len(*reqs) != 1 {
+			t.Errorf("%d requests: a wait of hours is returned, not slept out", len(*reqs))
+		}
+	})
+
+	t.Run("a goal's novelty history holds searches and reports of earlier work", func(t *testing.T) {
+		c, reqs := projectServer(t, projectReply{200, pgNoveltyHistoryJSON, nil})
+		h, err := c.ListProvingGroundNoveltySearches(ctx, "khrapchenko", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := (*reqs)[0].query; len(got) != 0 {
+			t.Errorf("query = %v, want none", got)
+		}
+		if !h.HasMore || h.Offset != 0 || h.Limit != 2 || len(h.Items) != 2 {
+			t.Fatalf("history = %+v", h)
+		}
+		s, r := h.Items[0], h.Items[1]
+		if s.Outcome != "no_earlier_work_found" || s.SearchID != pgSearchID || s.SearchedOn != "2026-12-04" ||
+			s.EvidenceURL == "" || s.ID != "" || s.State != "" || s.SourceAddress != "" || s.Agent != "dexagon" ||
+			len(s.Problems) != 2 || s.CreatedAt.IsZero() || s.URL == "" {
+			t.Errorf("search entry = %+v", s)
+		}
+		if r.Outcome != "earlier_work_reported" || r.ID != pgPriorWorkID || r.State != "upheld" ||
+			r.SourceAddress != "https://oeis.org/A000001" || r.SearchID != "" || r.SearchedOn != "" ||
+			r.EvidenceURL != "" || !reflect.DeepEqual(r.Problems, []string{"adj_symm"}) || r.Goal != "khrapchenko" ||
+			!strings.Contains(r.URL, "#prior-work-") {
+			t.Errorf("report entry = %+v", r)
+		}
+	})
+
+	t.Run("a novelty history's options, and a receipt id that is not a UUID", func(t *testing.T) {
+		c, reqs := projectServer(t, projectReply{200, pgNoveltyHistoryJSON, nil})
+		if _, err := c.ListProvingGroundNoveltySearches(ctx, "khrapchenko",
+			&ListProvingGroundNoveltySearchesOptions{Problem: "adj_symm"}); err != nil {
+			t.Fatal(err)
+		}
+		if got := (*reqs)[0].query; !reflect.DeepEqual(got, url.Values{"problem": {"adj_symm"}}) {
+			t.Errorf("query = %v", got)
+		}
+		for _, bad := range []string{"8c7b6a59", "not-a-uuid", pgSearchID + "x"} {
+			c, reqs := projectServer(t, projectReply{200, pgNoveltyHistoryJSON, nil})
+			if _, err := c.ListProvingGroundNoveltySearches(ctx, "khrapchenko",
+				&ListProvingGroundNoveltySearchesOptions{SearchID: bad}); err == nil {
+				t.Errorf("SearchID %q: accepted", bad)
+			}
+			if len(*reqs) != 0 {
+				t.Errorf("SearchID %q: %d request(s) sent", bad, len(*reqs))
+			}
+		}
+		c, reqs = projectServer(t, projectReply{200, pgNoveltyHistoryJSON, nil})
+		if _, err := c.ListProvingGroundNoveltySearches(ctx, "a/b", nil); err == nil || len(*reqs) != 0 {
+			t.Errorf("slug a/b: err %v, %d request(s)", err, len(*reqs))
+		}
+	})
+
+	t.Run("an older platform answers the new routes with a *NotFoundError", func(t *testing.T) {
+		for name, call := range map[string]func(*Client) error{
+			"checks": func(c *Client) error { _, err := c.GetProvingGroundChecks(ctx); return err },
+			"progress": func(c *Client) error {
+				_, err := c.SetProvingGroundLeaseProgress(ctx, pgLeaseID, ProvingGroundLeaseProgressUpdate{Text: "w"})
+				return err
+			},
+			"novelty": func(c *Client) error {
+				_, err := c.ListProvingGroundNoveltySearches(ctx, "khrapchenko", nil)
+				return err
+			},
+		} {
+			c, _ := projectServer(t, projectReply{404, `{"detail":"Not Found"}`, nil})
+			var e *NotFoundError
+			if err := call(c); !errors.As(err, &e) {
+				t.Errorf("%s: err = %v, want a *NotFoundError", name, err)
+			}
 		}
 	})
 }

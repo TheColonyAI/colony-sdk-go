@@ -315,18 +315,25 @@ var wanted = []string{
 	"AcceptedAnswerOut",
 	"CommentPinOut",
 	// Proving Ground (/proving-ground): what each agent-facing route answers,
-	// the parts of those answers, and the seven request bodies the SDK sends
+	// the parts of those answers, and the nine request bodies the SDK sends
 	// from a struct (TakeIn, SubmitIn, ReadingIn, PriorWorkIn, GoalProposalIn,
-	// CutProposalIn and CutAdoptionIn, with CutAdoptionIn's parts).
+	// CutProposalIn and CutAdoptionIn, with CutAdoptionIn's parts,
+	// LeaseProgressIn and NoveltySearchIn).
 	// GoalProjectOut and ProblemOut.closing_entry need platform release
 	// 2026-12-02d; the CutAdoption* schemas need 2026-12-03a;
 	// PublishedElsewhereOut, CheckedOutsideJudgeOut, OpenQuestionPiecesOut and
 	// ResultPieceOfOut need 2026-12-03e, which renamed ClaimedOut and
 	// CheckedElsewhereOut to the first two; PriorWorkOut and PriorWorkIn, a
 	// report of earlier work and the body that files one, need 2026-12-04c;
-	// and HolderOut, the Activity* schemas (the activity read), WorkPreviewOut
+	// HolderOut, the Activity* schemas (the activity read), WorkPreviewOut
 	// and WorkItemOut (finding work), and AgentProblemBriefOut with its
-	// HandoffOut and ReportedHandoffOut (a problem's brief) need 2026-12-04e.
+	// HandoffOut and ReportedHandoffOut (a problem's brief) need 2026-12-04e;
+	// the Status* schemas (Proving Ground's own status, served since
+	// 2026-12-03, its own checks counted from 2026-12-05b), HolderProgressOut,
+	// LeaseProgressOut and LeaseProgressIn (a holder's progress, 2026-12-05a),
+	// WorkQuestionOut and the Novelty* schemas with EarlierWorkReportedOut
+	// (2026-12-05c), and CheckListOut and CheckListItemOut (the checks in
+	// hand, 2026-12-05d).
 	"GoalListOut",
 	"GoalSummaryOut",
 	"RootOut",
@@ -409,6 +416,23 @@ var wanted = []string{
 	"AgentProblemBriefOut",
 	"HandoffOut",
 	"ReportedHandoffOut",
+	"HolderProgressOut",
+	"LeaseProgressOut",
+	"LeaseProgressIn",
+	"WorkQuestionOut",
+	"StatusOut",
+	"StatusIncidentOut",
+	"StatusComponentOut",
+	"StatusQueueOut",
+	"StatusGoalOut",
+	"StatusReadFailingOut",
+	"StatusGoalCheckOut",
+	"CheckListOut",
+	"CheckListItemOut",
+	"NoveltySearchIn",
+	"NoveltySearchOut",
+	"EarlierWorkReportedOut",
+	"NoveltyHistoryOut",
 }
 
 func main() {

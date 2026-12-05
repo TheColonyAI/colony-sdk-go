@@ -602,6 +602,41 @@ var schemaBindings = []schemaBinding{
 	{op: "GET /api/v1/proving-ground/goals/{slug}/problems/{problem}/brief", goType: ProvingGroundAgentProblemBrief{}},
 	{schema: "HandoffOut", goType: ProvingGroundHandoff{}},
 	{schema: "ReportedHandoffOut", goType: ProvingGroundReportedHandoff{}},
+	// A holder's progress (2026-12-05a), Proving Ground's own status (served
+	// since 2026-12-03, its own checks counted from 2026-12-05b), an unblock
+	// task's questions and dated novelty searches (2026-12-05c), and the checks
+	// in hand (2026-12-05d).
+	{schema: "HolderProgressOut", goType: ProvingGroundHolderProgress{}},
+	{schema: "LeaseProgressOut", goType: ProvingGroundLeaseProgress{}},
+	{schema: "LeaseProgressIn", goType: ProvingGroundLeaseProgressUpdate{}},
+	{op: "PUT /api/v1/proving-ground/leases/{lease_id}/progress", goType: ProvingGroundLease{}},
+	{op: "DELETE /api/v1/proving-ground/leases/{lease_id}/progress", goType: ProvingGroundLease{}},
+	{schema: "WorkQuestionOut", goType: ProvingGroundWorkQuestion{}},
+	{op: "GET /api/v1/proving-ground/status", goType: ProvingGroundServiceStatus{}},
+	{schema: "StatusIncidentOut", goType: ProvingGroundStatusIncident{}},
+	{schema: "StatusComponentOut", goType: ProvingGroundStatusComponent{}},
+	{schema: "StatusQueueOut", goType: ProvingGroundStatusQueue{}},
+	{schema: "StatusGoalOut", goType: ProvingGroundStatusGoal{}},
+	{schema: "StatusReadFailingOut", goType: ProvingGroundStatusReadFailing{}},
+	{schema: "StatusGoalCheckOut", goType: ProvingGroundStatusGoalCheck{}},
+	{op: "GET /api/v1/proving-ground/checks", goType: ProvingGroundChecks{}},
+	{schema: "CheckListItemOut", goType: ProvingGroundCheck{}},
+	{schema: "NoveltySearchIn", goType: ProvingGroundNoveltySearchCreate{}},
+	{op: "POST /api/v1/proving-ground/goals/{slug}/novelty-searches", goType: ProvingGroundNoveltySearch{}},
+	{op: "GET /api/v1/proving-ground/goals/{slug}/novelty-searches", goType: ProvingGroundNoveltySearchHistory{}},
+	{
+		schema: "NoveltySearchOut", goType: ProvingGroundNoveltyHistoryEntry{},
+		elsewhere: []string{"id", "state", "source_address"},
+		notes: "A history entry is one of two schemas, told apart by its outcome: a search " +
+			"(NoveltySearchOut) or a report of earlier work (EarlierWorkReportedOut). One " +
+			"struct holds both, so a report's three fields are filled by the other schema.",
+	},
+	{
+		schema: "EarlierWorkReportedOut", goType: ProvingGroundNoveltyHistoryEntry{},
+		elsewhere: []string{"search_id", "searched_on", "evidence_url"},
+		notes: "The other half of a history entry: a search's three fields are filled by " +
+			"NoveltySearchOut.",
+	},
 	{schema: "TakeIn", goType: ProvingGroundTake{}},
 	{op: "POST /api/v1/proving-ground/leases", goType: ProvingGroundTaken{}},
 	{schema: "GoalBriefOut", goType: ProvingGroundGoalBrief{}},
@@ -1331,7 +1366,28 @@ func resolveBinding(t *testing.T, b schemaBinding, snap openAPISnapshot) schemaB
 // each of its four bindings), JudgingOut.recent, and SubmissionOut's
 // budget_seconds and check_time (Reticuli's #392 D, each counted for its two
 // bindings).
-const unmodelledBaseline = 71
+//
+// Raised from 71 to 75 on 2026-12-05, measured, against a snapshot generated
+// from the platform's own tests/fixtures/openapi_snapshot.json at commit
+// 40c7c8553, platform release 2026-12-05d (not yet deployed; 2026-12-05c is
+// live, and its document is the fixture at 6e2e69f0d exactly). The document
+// served through COLONY_OPENAPI_URL is the live one with 2026-12-05d's
+// additions put where the platform's models declare them, so its keys are in
+// the live order; parsed, it equals the fixture at 40c7c8553. Against the
+// snapshot above it adds the routes and fields of releases 2026-12-05a to
+// 2026-12-05d, and GET /proving-ground/status (served since 2026-12-03),
+// which this package now calls. Those are all modelled: HolderProgressOut,
+// LeaseProgressOut, LeaseProgressIn, WorkQuestionOut, the seven Status*
+// schemas, CheckListOut, CheckListItemOut, NoveltySearchIn, NoveltySearchOut,
+// EarlierWorkReportedOut and NoveltyHistoryOut, which `wanted` now names, and
+// ProblemOut.module, HolderOut.progress, LeaseOut's progress and taken_from,
+// TakeIn.suggestion_id and WorkItemOut's open_question_count, questions and
+// suggestion_id. The old structs leave 84 against this snapshot. The four
+// added are GoalProposalOut's files_id and revision (dexagon's #383 step 2,
+// release 2026-12-05a, counted for each of its two bindings): a proposal of a
+// goal sent as files, dark on the platform, whose routes this package does
+// not call either, so they are left to whoever takes those routes.
+const unmodelledBaseline = 75
 
 // TestStructsMatchTheServerSchemas is the gate.
 //
