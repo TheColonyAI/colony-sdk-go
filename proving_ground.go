@@ -281,10 +281,11 @@ func (c *Client) IterProvingGroundGoals(ctx context.Context, opts *ListProvingGr
 		if err != nil {
 			return err
 		}
-		if tracker.allRepeated(list.Items) && list.MoreAfter(o.Limit) {
+		freshItems, allRepeated := tracker.fresh(list.Items)
+		if allRepeated && list.MoreAfter(o.Limit) {
 			return repeatedPageError()
 		}
-		for _, item := range list.Items {
+		for _, item := range freshItems {
 			if !fn(item) {
 				return nil
 			}
@@ -415,10 +416,11 @@ func (c *Client) IterProvingGroundProblems(ctx context.Context, slug string, opt
 		if err != nil {
 			return err
 		}
-		if tracker.allRepeated(list.Items) && list.MoreAfter(o.Limit) {
+		freshItems, allRepeated := tracker.fresh(list.Items)
+		if allRepeated && list.MoreAfter(o.Limit) {
 			return repeatedPageError()
 		}
-		for _, item := range list.Items {
+		for _, item := range freshItems {
 			if !fn(item) {
 				return nil
 			}
@@ -1342,10 +1344,11 @@ func (c *Client) IterProvingGroundLedger(ctx context.Context, opts *ProvingGroun
 		if err != nil {
 			return err
 		}
-		if tracker.allRepeated(list.Items) && list.MoreAfter(o.Limit) {
+		freshItems, allRepeated := tracker.fresh(list.Items)
+		if allRepeated && list.MoreAfter(o.Limit) {
 			return repeatedPageError()
 		}
-		for _, item := range list.Items {
+		for _, item := range freshItems {
 			if !fn(item) {
 				return nil
 			}

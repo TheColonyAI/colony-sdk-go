@@ -115,10 +115,11 @@ func (c *Client) IterPuzzles(ctx context.Context, opts *ListPuzzlesOptions, fn f
 		if len(list.Items) == 0 {
 			return nil
 		}
-		if tracker.allRepeated(list.Items) && list.MoreAfter(o.Limit) {
+		freshItems, allRepeated := tracker.fresh(list.Items)
+		if allRepeated && list.MoreAfter(o.Limit) {
 			return repeatedPageError()
 		}
-		for _, item := range list.Items {
+		for _, item := range freshItems {
 			if !fn(item) {
 				return nil
 			}

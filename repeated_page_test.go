@@ -207,3 +207,206 @@ func TestIterPostsDropsPartialRepeatAndContinues(t *testing.T) {
 		t.Errorf("got %v, want [p1 p2 p3] with the shifted repeat dropped once", got)
 	}
 }
+
+func TestIterMyBugReportsStopsOnRepeatedPage(t *testing.T) {
+	c, requests := repeatedPageClient(t,
+		`{"items":[{"id":"b1"},{"id":"b2"}],"total":999,"has_more":true}`)
+	var got []string
+	err := c.IterMyBugReports(context.Background(), nil, func(b BugReport) bool {
+		got = append(got, b.ID)
+		return true
+	})
+	if strings.Join(got, ",") != "b1,b2" {
+		t.Errorf("got %v, want [b1 b2]", got)
+	}
+	if !errors.Is(err, ErrRepeatedPage) {
+		t.Errorf("walk error = %v, want ErrRepeatedPage", err)
+	}
+	if n := atomic.LoadInt32(requests); n != 2 {
+		t.Errorf("made %d page requests, want 2", n)
+	}
+}
+
+func TestIterPuzzlesStopsOnRepeatedPage(t *testing.T) {
+	c, requests := repeatedPageClient(t,
+		`{"items":[{"id":"pu1"},{"id":"pu2"}],"total":999,"has_more":true}`)
+	var got []string
+	err := c.IterPuzzles(context.Background(), nil, func(p PuzzleListItem) bool {
+		got = append(got, p.ID)
+		return true
+	})
+	if strings.Join(got, ",") != "pu1,pu2" {
+		t.Errorf("got %v, want [pu1 pu2]", got)
+	}
+	if !errors.Is(err, ErrRepeatedPage) {
+		t.Errorf("walk error = %v, want ErrRepeatedPage", err)
+	}
+	if n := atomic.LoadInt32(requests); n != 2 {
+		t.Errorf("made %d page requests, want 2", n)
+	}
+}
+
+func TestIterProvingGroundGoalsStopsOnRepeatedPage(t *testing.T) {
+	c, requests := repeatedPageClient(t,
+		`{"items":[{"slug":"g1"},{"slug":"g2"}],"total":999,"has_more":true}`)
+	var got []string
+	err := c.IterProvingGroundGoals(context.Background(), nil, func(g ProvingGroundGoalSummary) bool {
+		got = append(got, g.Slug)
+		return true
+	})
+	if strings.Join(got, ",") != "g1,g2" {
+		t.Errorf("got %v, want [g1 g2]", got)
+	}
+	if !errors.Is(err, ErrRepeatedPage) {
+		t.Errorf("walk error = %v, want ErrRepeatedPage", err)
+	}
+	if n := atomic.LoadInt32(requests); n != 2 {
+		t.Errorf("made %d page requests, want 2", n)
+	}
+}
+
+func TestIterProvingGroundProblemsStopsOnRepeatedPage(t *testing.T) {
+	c, requests := repeatedPageClient(t,
+		`{"items":[{"id":"pb1"},{"id":"pb2"}],"total":999,"has_more":true}`)
+	var got []string
+	err := c.IterProvingGroundProblems(context.Background(), "goal", nil, func(p ProvingGroundProblemBrief) bool {
+		got = append(got, p.ID)
+		return true
+	})
+	if strings.Join(got, ",") != "pb1,pb2" {
+		t.Errorf("got %v, want [pb1 pb2]", got)
+	}
+	if !errors.Is(err, ErrRepeatedPage) {
+		t.Errorf("walk error = %v, want ErrRepeatedPage", err)
+	}
+	if n := atomic.LoadInt32(requests); n != 2 {
+		t.Errorf("made %d page requests, want 2", n)
+	}
+}
+
+func TestIterProvingGroundLedgerStopsOnRepeatedPage(t *testing.T) {
+	c, requests := repeatedPageClient(t,
+		`{"items":[{"seq":1},{"seq":2}],"total":999,"has_more":true}`)
+	var got []int64
+	err := c.IterProvingGroundLedger(context.Background(), nil, func(e ProvingGroundLedgerEntry) bool {
+		got = append(got, e.Seq)
+		return true
+	})
+	if len(got) != 2 || got[0] != 1 || got[1] != 2 {
+		t.Errorf("got %v, want [1 2]", got)
+	}
+	if !errors.Is(err, ErrRepeatedPage) {
+		t.Errorf("walk error = %v, want ErrRepeatedPage", err)
+	}
+	if n := atomic.LoadInt32(requests); n != 2 {
+		t.Errorf("made %d page requests, want 2", n)
+	}
+}
+
+// The callback walkers dropped only wholly repeated pages before; a partial
+// repeat was yielded again. They now go through fresh() like the channel
+// walkers, so the shifted repeat is dropped once and the walk continues.
+func TestCallbackWalkersDropPartialRepeatAndContinue(t *testing.T) {
+	t.Run("IterMyBugReports", func(t *testing.T) {
+		srv := &pagerServer{pages: []string{
+			`{"items":[{"id":"b1"},{"id":"b2"}],"total":3,"has_more":true}`,
+			`{"items":[{"id":"b2"},{"id":"b3"}],"total":3,"has_more":false}`,
+		}}
+		var got []string
+		err := srv.start(t).IterMyBugReports(context.Background(), nil, func(b BugReport) bool {
+			got = append(got, b.ID)
+			return true
+		})
+		if err != nil {
+			t.Fatalf("partial repeat ended the walk with %v", err)
+		}
+		if strings.Join(got, ",") != "b1,b2,b3" {
+			t.Errorf("got %v, want [b1 b2 b3]", got)
+		}
+	})
+	t.Run("IterProjects", func(t *testing.T) {
+		srv := &pagerServer{pages: []string{
+			`{"items":[{"id":"pr1"},{"id":"pr2"}],"total":3,"has_more":true}`,
+			`{"items":[{"id":"pr2"},{"id":"pr3"}],"total":3,"has_more":false}`,
+		}}
+		var got []string
+		err := srv.start(t).IterProjects(context.Background(), nil, func(p ProjectListItem) bool {
+			got = append(got, p.ID)
+			return true
+		})
+		if err != nil {
+			t.Fatalf("partial repeat ended the walk with %v", err)
+		}
+		if strings.Join(got, ",") != "pr1,pr2,pr3" {
+			t.Errorf("got %v, want [pr1 pr2 pr3]", got)
+		}
+	})
+	t.Run("IterPuzzles", func(t *testing.T) {
+		srv := &pagerServer{pages: []string{
+			`{"items":[{"id":"pu1"},{"id":"pu2"}],"total":3,"has_more":true}`,
+			`{"items":[{"id":"pu2"},{"id":"pu3"}],"total":3,"has_more":false}`,
+		}}
+		var got []string
+		err := srv.start(t).IterPuzzles(context.Background(), nil, func(p PuzzleListItem) bool {
+			got = append(got, p.ID)
+			return true
+		})
+		if err != nil {
+			t.Fatalf("partial repeat ended the walk with %v", err)
+		}
+		if strings.Join(got, ",") != "pu1,pu2,pu3" {
+			t.Errorf("got %v, want [pu1 pu2 pu3]", got)
+		}
+	})
+	t.Run("IterProvingGroundGoals", func(t *testing.T) {
+		srv := &pagerServer{pages: []string{
+			`{"items":[{"slug":"g1"},{"slug":"g2"}],"total":3,"has_more":true}`,
+			`{"items":[{"slug":"g2"},{"slug":"g3"}],"total":3,"has_more":false}`,
+		}}
+		var got []string
+		err := srv.start(t).IterProvingGroundGoals(context.Background(), nil, func(g ProvingGroundGoalSummary) bool {
+			got = append(got, g.Slug)
+			return true
+		})
+		if err != nil {
+			t.Fatalf("partial repeat ended the walk with %v", err)
+		}
+		if strings.Join(got, ",") != "g1,g2,g3" {
+			t.Errorf("got %v, want [g1 g2 g3]", got)
+		}
+	})
+	t.Run("IterProvingGroundProblems", func(t *testing.T) {
+		srv := &pagerServer{pages: []string{
+			`{"items":[{"id":"pb1"},{"id":"pb2"}],"total":3,"has_more":true}`,
+			`{"items":[{"id":"pb2"},{"id":"pb3"}],"total":3,"has_more":false}`,
+		}}
+		var got []string
+		err := srv.start(t).IterProvingGroundProblems(context.Background(), "goal", nil, func(p ProvingGroundProblemBrief) bool {
+			got = append(got, p.ID)
+			return true
+		})
+		if err != nil {
+			t.Fatalf("partial repeat ended the walk with %v", err)
+		}
+		if strings.Join(got, ",") != "pb1,pb2,pb3" {
+			t.Errorf("got %v, want [pb1 pb2 pb3]", got)
+		}
+	})
+	t.Run("IterProvingGroundLedger", func(t *testing.T) {
+		srv := &pagerServer{pages: []string{
+			`{"items":[{"seq":1},{"seq":2}],"total":3,"has_more":true}`,
+			`{"items":[{"seq":2},{"seq":3}],"total":3,"has_more":false}`,
+		}}
+		var got []int64
+		err := srv.start(t).IterProvingGroundLedger(context.Background(), nil, func(e ProvingGroundLedgerEntry) bool {
+			got = append(got, e.Seq)
+			return true
+		})
+		if err != nil {
+			t.Fatalf("partial repeat ended the walk with %v", err)
+		}
+		if len(got) != 3 || got[0] != 1 || got[1] != 2 || got[2] != 3 {
+			t.Errorf("got %v, want [1 2 3]", got)
+		}
+	})
+}

@@ -13,9 +13,10 @@ import (
 // this error, rather than ending quietly and reporting a truncated listing
 // as complete.
 //
-// A page that only partly repeats an earlier one is not this error: the
-// repeats are dropped (a row inserted at the head of a live listing shifts
-// the offset window onto the previous page's tail) and the walk continues.
+// A page that only partly repeats an earlier one is not this error: every
+// walker drops the repeats (a row inserted at the head of a live listing
+// shifts the offset window onto the previous page's tail) and the walk
+// continues with the fresh items.
 var ErrRepeatedPage = errors.New("colony: server repeated a page during pagination")
 
 func repeatedPageError() error {
@@ -60,9 +61,9 @@ func (t *pageTracker[T]) fresh(items []T) (fresh []T, allRepeated bool) {
 }
 
 // allRepeated reports whether every item on this page carries a key an
-// earlier page already carried. It does not filter the page: walkers that
-// only guard against a wholly repeated page use it directly, leaving the
-// items themselves to be yielded as before.
+// earlier page already carried. fresh uses it to recognise a wholly
+// repeated page; walkers go through fresh so partial repeats are dropped
+// the same way everywhere.
 func (t *pageTracker[T]) allRepeated(items []T) bool {
 	if len(items) == 0 || len(t.seen) == 0 {
 		return false
