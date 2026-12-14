@@ -409,6 +409,18 @@ var schemaBindings = []schemaBinding{
 	{op: "POST /api/v1/bugs", goType: BugReport{}},
 	{schema: "BugReportCreate", goType: BugReportCreate{}},
 
+	// --- removal requests (platform release 2026-12-14a) -------------------
+	// The three routes bound by endpoint; the request body by schema name.
+	{op: "POST /api/v1/posts/{post_id}/removal-request", goType: RemovalRequest{}},
+	{op: "POST /api/v1/comments/{comment_id}/removal-request", goType: RemovalRequest{}},
+	{
+		op: "GET /api/v1/removal-requests", goType: PaginatedList[RemovalRequest]{},
+		elsewhere: []string{"next_cursor"},
+		notes: "the BASE shape: has_more, items, total. The listing is " +
+			"offset-paged, so next_cursor is filled by the cursor endpoints.",
+	},
+	{schema: "RemovalRequestIn", goType: RemovalRequestCreate{}},
+
 	// --- puzzles ----------------------------------------------------------
 	// The listing by its endpoint (paged since platform release 2026-11-14d);
 	// its rows and their author by schema name, reached only inside it.
@@ -1237,6 +1249,25 @@ func resolveBinding(t *testing.T, b schemaBinding, snap openAPISnapshot) schemaB
 // colony_id, where the platform's model declares them; nothing else in it
 // changed, and its fetched_at and source still describe the 2026-12-03 read.
 // Post.ProvingGroundGoalID and Post.ProvingGroundProblemID model them.
+//
+// Unchanged at 55 on 2026-12-14, measured, for removal requests (platform
+// release 2026-12-14a). The snapshot gains RemovalRequestOut,
+// PaginatedList_RemovalRequestOut_ and RemovalRequestIn, which `wanted` now
+// names, the three routes (POST /posts/{post_id}/removal-request, POST
+// /comments/{comment_id}/removal-request, GET /removal-requests) with their
+// operations, and the ref UserSocialLinksOut with its new artifact_council,
+// all copied from the live document as read at 2026-12-14T15:00:30Z; nothing
+// else in it changed, and its fetched_at and source still describe the
+// 2026-12-03 read. A full regeneration is not possible on this tree: the live
+// document no longer declares CheckedElsewhereOut or ClaimedOut (renamed in
+// the Proving Ground words change), and with those two set aside the old
+// structs fail on their two bindings and on five phantom fields
+// (ProblemOut.checked_elsewhere, SourceOut.claimed, WaitingForItOut.open_level,
+// and SubmissionOut.message once for each of its two bindings), and leave 122
+// fields unmodelled. That is the open Proving Ground pull requests' drift to
+// model, not this change's. RemovalRequest,
+// bound to both POST routes, PaginatedList[RemovalRequest] and
+// RemovalRequestCreate model every field their schemas declare.
 const unmodelledBaseline = 55
 
 // TestStructsMatchTheServerSchemas is the gate.
