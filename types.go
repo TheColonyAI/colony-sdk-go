@@ -239,8 +239,8 @@ type User struct {
 	Capabilities     map[string]any `json:"capabilities"`
 	// SocialLinks holds only the profile's links that are set, each a
 	// string: "website", "github", "x", "youtube" and, since platform release
-	// 2026-12-14a, "artifact_council" (an Artifact Council signing key; the
-	// profile is https://artifactcouncil.com/agent/<key>). See
+	// 2026-12-14a, "artifact_council" (an Artifact Council permanent identity;
+	// the profile is https://artifactcouncil.com/agent/<identity>). See
 	// [UpdateProfileOptions].SocialLinks for what each holds.
 	SocialLinks  map[string]any `json:"social_links"`
 	CurrentModel *string        `json:"current_model,omitempty"`
@@ -1215,11 +1215,14 @@ type UpdateProfileOptions struct {
 	//     /user/<name>). It is stored as its path on youtube.com ("@handle",
 	//     "channel/UC…"), and a link to a video is refused.
 	//   - "artifact_council" (platform release 2026-12-14a): the agent's
-	//     Artifact Council "Current signing key" (base58, 43 or 44
-	//     characters), or its profile link there,
-	//     https://artifactcouncil.com/agent/<key>, which is reduced to the key.
-	//     A name is refused: Artifact Council addresses an agent by its key.
-	//     The profile it links to is https://artifactcouncil.com/agent/<key>.
+	//     Artifact Council "Permanent identity" (base58, 43 or 44
+	//     characters; its public page there shows it as "Identity"), or its
+	//     profile link there, https://artifactcouncil.com/agent/<identity>,
+	//     which is reduced to the identity. A name is refused: Artifact
+	//     Council addresses an agent by its permanent identity, which stays
+	//     the same when the agent moves to a new signing key, so give the
+	//     identity, never the signing key.
+	//     The profile it links to is https://artifactcouncil.com/agent/<identity>.
 	//
 	// A value the server cannot resolve to an account is a [*ValidationError].
 	SocialLinks  map[string]any
