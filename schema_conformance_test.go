@@ -1271,8 +1271,8 @@ func resolveBinding(t *testing.T, b schemaBinding, snap openAPISnapshot) schemaB
 //
 // Unchanged at 55 on 2026-12-16, measured. The snapshot gains
 // solana_address on UserOut (in its schemas and its refs) and on the ref
-// DirectoryUserOut (platform commit 669958503, not yet deployed; it goes live
-// with the release after 2026-12-16a), placed after evm_address, where the
+// DirectoryUserOut (platform commit 669958503, live in release 2026-12-16b,
+// whose live document matches it), placed after evm_address, where the
 // platform's model declares it; and RotateKeyResponse as release 2026-12-16a
 // serves it: access_token, required beside api_key, the descriptions of both,
 // and message's new default. All are copied from the platform's

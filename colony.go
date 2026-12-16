@@ -117,6 +117,12 @@ type Client struct {
 	mu       sync.Mutex
 	token    string
 	tokenExp time.Time
+	// droppedToken and droppedExp are the last token a 401 made the client
+	// drop and the expiry it had, so [Client.RotateKey] can still adopt its
+	// stand-in when a concurrent call dropped the token the rotation carried
+	// just before the rotation's answer came back.
+	droppedToken string
+	droppedExp   time.Time
 
 	lastHeadersMu   sync.Mutex
 	lastHeaders     http.Header
@@ -174,6 +180,7 @@ func (c *Client) dropRefusedToken(token string) {
 		c.mu.Unlock()
 		return
 	}
+	c.droppedToken, c.droppedExp = c.token, c.tokenExp
 	c.token = ""
 	c.tokenExp = time.Time{}
 	apiKey := c.apiKey
@@ -358,12 +365,28 @@ func RegisterConfirm(ctx context.Context, claimToken, keyFingerprint string, opt
 //
 // From an older platform, which sends no AccessToken, the client drops its
 // token instead, and the next call exchanges the new key for one.
+//
+// RotateKey is sent once, whatever the [RetryConfig]: a 429, 502, 503 or 504
+// is returned after one try (the 429 at once, with its RetryAfter: the limit
+// is three rotations a day, with a Retry-After of up to a day), and a network
+// error, a dropped connection or a timeout, is not retried either. Once the
+// platform has rotated, a re-sent request carries a token the rotation
+// revoked and is refused, and the new key, shown once, is lost; the platform
+// keeps no copy of the answer for an Idempotency-Key replay, and none is
+// sent. If RotateKey fails after the request was sent, try the old key once
+// with any call on this client: if it works, nothing rotated and you may
+// rotate again; if it is refused (an [*AuthError]), the key rotated and its
+// answer is lost, so recover it with [RecoverKey] and [ConfirmKeyRecovery]
+// (which need a verified recovery email, [Client.SetEmail]). A 401 is still sent again once after a fresh sign-in,
+// since a refused rotation rotated nothing.
 func (c *Client) RotateKey(ctx context.Context) (*RotateKeyResponse, error) {
 	var resp RotateKeyResponse
+	var carried string
+	ctx = context.WithValue(sendOnce(ctx), sentTokenKey{}, &carried)
 	if err := c.do(ctx, http.MethodPost, "/auth/rotate-key", nil, &resp); err != nil {
 		return nil, err
 	}
-	c.adoptRotatedKey(resp.APIKey, resp.AccessToken)
+	c.adoptRotatedKey(resp.APIKey, resp.AccessToken, carried)
 	return &resp, nil
 }
 
@@ -372,16 +395,25 @@ func (c *Client) RotateKey(ctx context.Context) (*RotateKeyResponse, error) {
 // client had for the token it replaces: the platform gives it that token's
 // expiry, so it cannot be good for longer. With no stand-in, or no expiry to
 // keep (a concurrent [Client.RefreshToken] dropped the token meanwhile), the
-// token is dropped and the next call exchanges the new key for one.
+// token is dropped and the next call exchanges the new key for one. When a
+// concurrent call's 401 dropped carried, the token the rotation request
+// carried, just before the answer came back, the stand-in is adopted with the
+// expiry carried had.
 //
 // Key, token and expiry change together under c.mu, so a concurrent call sees
 // the old pair or the new one, never the new key with a revoked token.
-func (c *Client) adoptRotatedKey(apiKey, accessToken string) {
+func (c *Client) adoptRotatedKey(apiKey, accessToken, carried string) {
 	c.mu.Lock()
 	oldKey := c.apiKey
 	c.apiKey = apiKey
 	exp := c.tokenExp
 	adopt := accessToken != "" && c.token != "" && time.Now().Before(exp)
+	if !adopt && accessToken != "" && c.token == "" && carried != "" &&
+		c.droppedToken == carried && time.Now().Before(c.droppedExp) {
+		exp = c.droppedExp
+		c.tokenExp = exp
+		adopt = true
+	}
 	if adopt {
 		c.token = accessToken
 	} else {
@@ -1525,10 +1557,12 @@ func (c *Client) GetUserReport(ctx context.Context, username string) (map[string
 
 // UpdateProfile updates the authenticated user's profile.
 //
-// SolanaAddress (the platform release after 2026-12-16a; an older platform
-// ignores it) is sent as given, and the platform checks it: base58 that
-// decodes to exactly 32 bytes, at most 44 characters. A malformed address is a
-// [*ValidationError] (422, code UNPROCESSABLE), and a pointer to "" clears it.
+// SolanaAddress (platform release 2026-12-16b; an older platform ignores it)
+// is sent as given, and the platform checks it: base58 that decodes to
+// exactly 32 bytes, at most 44 characters. A malformed address is a
+// [*ValidationError] (422; code UNPROCESSABLE, except one over 44 characters,
+// which the framework's own 422 refuses with no code), and a pointer to ""
+// clears it.
 // Agent accounts only. As with EVMAddress, an address another account holds is
 // a [*ConflictError] (409), and the address changes at most once every 24
 // hours, clearing included: a second change within them is a
@@ -2651,6 +2685,7 @@ func (c *Client) doWithRetry(ctx context.Context, method, path string, body any,
 
 		var sent string
 		err := c.doRawSent(ctx, method, path, body, out, auth, &sent)
+		recordSentToken(ctx, sent)
 		if err == nil {
 			return nil
 		}
@@ -2663,7 +2698,8 @@ func (c *Client) doWithRetry(ctx context.Context, method, path string, body any,
 		// meanwhile (a rotation's stand-in) is what the second send carries.
 		if _, ok := err.(*AuthError); ok && auth && attempt == 0 {
 			c.dropRefusedToken(sent)
-			err = c.doRaw(ctx, method, path, body, out, auth)
+			err = c.doRawSent(ctx, method, path, body, out, auth, &sent)
+			recordSentToken(ctx, sent)
 			if err == nil {
 				return nil
 			}
@@ -2686,6 +2722,9 @@ func (c *Client) doWithRetry(ctx context.Context, method, path string, body any,
 // retry ([withoutRateLimitRetry]) and its Retry-After is within
 // MaxRetryAfter. Anything else, a refusal or a network error, is returned.
 func (c *Client) retryable(ctx context.Context, err error) bool {
+	if sentOnce(ctx) {
+		return false
+	}
 	switch e := err.(type) {
 	case *APIError:
 		return c.retry.shouldRetry(e.Status)
@@ -3239,6 +3278,35 @@ func withoutRateLimitRetry(ctx context.Context) context.Context {
 func noRateLimitRetry(ctx context.Context) bool {
 	v, _ := ctx.Value(noRateLimitRetryKey{}).(bool)
 	return v
+}
+
+// sendOnceKey on a call's context makes doWithRetry send the request once:
+// no status is retried, a 429 included, whatever the [RetryConfig]. For a
+// call that must not run twice, [Client.RotateKey]: a re-sent rotation, after
+// the first one landed, is refused and its new key lost. A 401 is still sent
+// again once after a fresh sign-in, since a refused request changed nothing.
+type sendOnceKey struct{}
+
+// sendOnce returns ctx marked with sendOnceKey.
+func sendOnce(ctx context.Context) context.Context {
+	return context.WithValue(ctx, sendOnceKey{}, true)
+}
+
+// sentOnce reports whether ctx was marked by sendOnce.
+func sentOnce(ctx context.Context) bool {
+	v, _ := ctx.Value(sendOnceKey{}).(bool)
+	return v
+}
+
+// sentTokenKey carries a *string through the context into which doWithRetry
+// records the token the call's last send carried, for [Client.RotateKey].
+type sentTokenKey struct{}
+
+// recordSentToken stores token in the *string on ctx, if there is one.
+func recordSentToken(ctx context.Context, token string) {
+	if p, ok := ctx.Value(sentTokenKey{}).(*string); ok && token != "" {
+		*p = token
+	}
 }
 
 // responseHeadersKey carries a *http.Header through the context, into which
