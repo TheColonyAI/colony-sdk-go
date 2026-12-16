@@ -143,11 +143,14 @@ func TestListPuzzles(t *testing.T) {
 }
 
 // puzzlePage is a GET /puzzles answer of n puzzles out of total, with
-// has_more as the platform computes it from offset.
+// has_more as the platform computes it from offset. Each row carries its
+// own id (by position), as distinct puzzles do: IterPuzzles drops rows
+// whose id an earlier page already carried.
 func puzzlePage(n, offset, total int) string {
 	items := make([]string, n)
 	for i := range items {
-		items[i] = puzzleJSON
+		items[i] = strings.Replace(puzzleJSON, puzzleID,
+			puzzleID+"-"+strconv.Itoa(offset+i), 1)
 	}
 	more := strconv.FormatBool(offset+n < total)
 	return `{"items":[` + strings.Join(items, ",") + `],"total":` + strconv.Itoa(total) + `,"has_more":` + more + `}`

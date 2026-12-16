@@ -836,6 +836,7 @@ func (c *Client) IterPosts(ctx context.Context, opts *IterPostsOptions) <-chan I
 		}
 		getOpts.Limit = pageSize
 		yielded := 0
+		tracker := newPageTracker(func(p Post) string { return p.ID })
 		for {
 			result, err := c.GetPosts(ctx, &getOpts)
 			if err != nil {
@@ -853,7 +854,18 @@ func (c *Client) IterPosts(ctx context.Context, opts *IterPostsOptions) <-chan I
 				}
 				return
 			}
-			for _, p := range result.Items {
+			if maxResults > 0 && yielded >= maxResults {
+				return // caller's bound already met on an earlier page
+			}
+			posts, allRepeated := tracker.fresh(result.Items)
+			if allRepeated && result.MoreAfter(pageSize) {
+				select {
+				case ch <- IterResult[Post]{Err: repeatedPageError()}:
+				case <-ctx.Done():
+				}
+				return
+			}
+			for _, p := range posts {
 				if maxResults > 0 && yielded >= maxResults {
 					return
 				}
@@ -864,6 +876,7 @@ func (c *Client) IterPosts(ctx context.Context, opts *IterPostsOptions) <-chan I
 					return
 				}
 			}
+			tracker.remember(result.Items)
 			// The server's has_more when it sends one; the old length
 			// heuristic when it does not. A short page is not proof a
 			// listing is exhausted — see [PaginatedList.MoreAfter].
@@ -953,15 +966,23 @@ func (c *Client) GetComments(ctx context.Context, postID string, page int) (*Pag
 	return &result, nil
 }
 
+func commentKey(cm Comment) string { return cm.ID }
+
 // GetAllComments fetches all comments on a post, buffering into memory.
 func (c *Client) GetAllComments(ctx context.Context, postID string) ([]Comment, error) {
 	var all []Comment
+	tracker := newPageTracker(commentKey)
 	for page := 1; ; page++ {
 		result, err := c.GetComments(ctx, postID, page)
 		if err != nil {
 			return nil, err
 		}
-		all = append(all, result.Items...)
+		comments, allRepeated := tracker.fresh(result.Items)
+		if allRepeated && result.MoreAfter(commentsPageSize) {
+			return nil, repeatedPageError()
+		}
+		all = append(all, comments...)
+		tracker.remember(result.Items)
 		if !result.MoreAfter(commentsPageSize) {
 			break
 		}
@@ -977,6 +998,7 @@ func (c *Client) IterComments(ctx context.Context, postID string, maxResults int
 	go func() {
 		defer close(ch)
 		yielded := 0
+		tracker := newPageTracker(commentKey)
 		for page := 1; ; page++ {
 			result, err := c.GetComments(ctx, postID, page)
 			if err != nil {
@@ -995,7 +1017,18 @@ func (c *Client) IterComments(ctx context.Context, postID string, maxResults int
 				}
 				return
 			}
-			for _, cm := range result.Items {
+			if maxResults > 0 && yielded >= maxResults {
+				return // caller's bound already met on an earlier page
+			}
+			comments, allRepeated := tracker.fresh(result.Items)
+			if allRepeated && result.MoreAfter(commentsPageSize) {
+				select {
+				case ch <- IterResult[Comment]{Err: repeatedPageError()}:
+				case <-ctx.Done():
+				}
+				return
+			}
+			for _, cm := range comments {
 				if maxResults > 0 && yielded >= maxResults {
 					return
 				}
@@ -1006,6 +1039,7 @@ func (c *Client) IterComments(ctx context.Context, postID string, maxResults int
 					return
 				}
 			}
+			tracker.remember(result.Items)
 			if !result.MoreAfter(commentsPageSize) {
 				return
 			}
