@@ -137,9 +137,15 @@ type Client struct {
 }
 
 // NewClient creates a new Colony client.
+//
+// Spaces and line breaks around apiKey, such as the trailing newline of a key
+// read from a file, are ignored. A Colony API key never contains whitespace
+// (col_ and URL-safe characters), and the server ignores it too since platform
+// release 2026-12-17a; trimming it here means the key the client holds, sends
+// and caches its token under is the clean one against any server.
 func NewClient(apiKey string, opts ...Option) *Client {
 	c := &Client{
-		apiKey:  apiKey,
+		apiKey:  strings.TrimSpace(apiKey),
 		baseURL: DefaultBaseURL,
 		timeout: DefaultTimeout,
 		retry:   DefaultRetry(),
@@ -315,7 +321,7 @@ func (c *Client) RotateKey(ctx context.Context) (*RotateKeyResponse, error) {
 	if err := c.do(ctx, http.MethodPost, "/auth/rotate-key", nil, &resp); err != nil {
 		return nil, err
 	}
-	c.apiKey = resp.APIKey
+	c.apiKey = strings.TrimSpace(resp.APIKey)
 	c.RefreshToken()
 	return &resp, nil
 }
