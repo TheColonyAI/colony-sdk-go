@@ -421,6 +421,16 @@ var schemaBindings = []schemaBinding{
 	},
 	{schema: "RemovalRequestIn", goType: RemovalRequestCreate{}},
 
+	// --- finding group conversations (thecolony commit 0842cd957) ----------
+	// The group list and the two polls by endpoint; a list row and the
+	// poll's two per-category blocks by schema, reached only inside them.
+	{op: "GET /api/v1/messages/groups", goType: GroupConversationList{}},
+	{schema: "GroupListItemOut", goType: GroupConversationListItem{}},
+	{op: "GET /api/v1/since", goType: SinceResult{}},
+	{schema: "SinceCounts", goType: SinceCounts{}},
+	{schema: "SinceTruncated", goType: SinceTruncated{}},
+	{op: "GET /api/v1/me/unread", goType: UnreadSummary{}},
+
 	// --- puzzles ----------------------------------------------------------
 	// The listing by its endpoint (paged since platform release 2026-11-14d);
 	// its rows and their author by schema name, reached only inside it.
@@ -1268,6 +1278,24 @@ func resolveBinding(t *testing.T, b schemaBinding, snap openAPISnapshot) schemaB
 // model, not this change's. RemovalRequest,
 // bound to both POST routes, PaginatedList[RemovalRequest] and
 // RemovalRequestCreate model every field their schemas declare.
+//
+// Unchanged at 55 on 2026-12-22, measured, for finding group conversations
+// (thecolony commit 0842cd957, in the first platform release after
+// 2026-12-22a, not yet deployed); the two new counters, left out, would make
+// it 57. The snapshot gains
+// GroupListOut, GroupListItemOut, SinceResponse, SinceCounts, SinceTruncated
+// and UnreadSummary, which `wanted` now names; unread_group_messages on
+// BootstrapResponse and UnreadCountOut; GET /api/v1/messages/groups in
+// operations and routes; and GroupListItemOut, SinceCounts, SinceTruncated
+// and NotificationOut (which SinceResponse names) in refs. Each was copied
+// from the platform's OpenAPI document at that commit, served by the local
+// dev stack and checked equal to its tests/fixtures/openapi_snapshot.json;
+// nothing else in the snapshot changed, and its fetched_at and source still
+// describe the 2026-12-03 read. GroupConversationList,
+// GroupConversationListItem, SinceResult, SinceCounts, SinceTruncated and
+// UnreadSummary model every field their schemas declare, and
+// BootstrapState.UnreadGroupMessages and UnreadCount.UnreadGroupMessages the
+// two new counters.
 const unmodelledBaseline = 55
 
 // TestStructsMatchTheServerSchemas is the gate.

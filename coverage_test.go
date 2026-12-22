@@ -1026,6 +1026,12 @@ func TestErrorPropagationAllMethods(t *testing.T) {
 		{"MuteConversation", func() error { return c.MuteConversation(ctx, "u") }},
 		{"UnmuteConversation", func() error { return c.UnmuteConversation(ctx, "u") }},
 		{"GetUnreadCount", func() error { _, err := c.GetUnreadCount(ctx); return err }},
+		{"GetUnreadSummary", func() error { _, err := c.GetUnreadSummary(ctx); return err }},
+		{"Since", func() error { _, err := c.Since(ctx, "2026-12-22T12:00:00Z", nil); return err }},
+		{"ListGroupConversations", func() error { _, err := c.ListGroupConversations(ctx, nil); return err }},
+		{"IterGroupConversations", func() error {
+			return c.IterGroupConversations(ctx, nil, func(colony.GroupConversationListItem) bool { return true })
+		}},
 		{"Search", func() error { _, err := c.Search(ctx, "q", nil); return err }},
 		{"GetMe", func() error { _, err := c.GetMe(ctx); return err }},
 		{"GetUser", func() error { _, err := c.GetUser(ctx, "u"); return err }},

@@ -711,6 +711,13 @@ type UnreadCount struct {
 	//
 	// Deprecated: use UnreadDirectMessages.
 	UnreadCount int `json:"unread_count"`
+
+	// UnreadGroupMessages is how many messages in the groups you are a
+	// member of you have not read, which UnreadDirectMessages (1:1
+	// conversations only) never includes. Sent by [Client.GetUnreadCount] from a platform release newer
+	// than 2026-12-22a; 0 from an older one, and always 0 from
+	// [Client.GetNotificationCount], which does not send it.
+	UnreadGroupMessages int `json:"unread_group_messages"`
 }
 
 // RotateKeyResponse is returned by [Client.RotateKey].
