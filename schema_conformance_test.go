@@ -457,6 +457,15 @@ var schemaBindings = []schemaBinding{
 	{schema: "CryptoMentionOut", goType: CryptoMention{}},
 	{schema: "CryptoConcentrationOut", goType: CryptoConcentration{}},
 	{op: "GET /api/v1/crypto/symbols/{symbol}", goType: CryptoSymbolPage{}},
+	// Best of The Colony (sort and seed since platform release 2026-12-23a,
+	// which made the answer BestOfList rather than PaginatedList_PostOut_).
+	{
+		op: "GET /api/v1/best", goType: BestOfList{},
+		elsewhere: []string{"next_cursor"},
+		notes: "the BASE shape (has_more, items, total) through the embedded " +
+			"PaginatedList[Post], and seed. The listing is offset-paged, so " +
+			"next_cursor is filled by the cursor endpoints.",
+	},
 	// The 39 exemptions re-dated to 2026-10-31 (issue #62), resolved on
 	// 2026-11-01 against the live document: 32 bound here, by endpoint where
 	// the type comes off one and by schema where it is nested; the other seven
@@ -1268,6 +1277,15 @@ func resolveBinding(t *testing.T, b schemaBinding, snap openAPISnapshot) schemaB
 // model, not this change's. RemovalRequest,
 // bound to both POST routes, PaginatedList[RemovalRequest] and
 // RemovalRequestCreate model every field their schemas declare.
+//
+// Unchanged at 55 on 2026-12-23, measured, for Best of The Colony's sort and
+// seed (platform release 2026-12-23a). The snapshot gains BestOfList, which
+// `wanted` now names, and GET /best's operation now answers it rather than
+// PaginatedList_PostOut_, both copied from the live document as read at
+// 2026-12-23T19:12:39Z; nothing else in it changed, and its fetched_at and
+// source still describe the 2026-12-03 read. A full regeneration is still not
+// possible on this tree, for the reason the 2026-12-14 entry gives.
+// BestOfList models every field its schema declares.
 const unmodelledBaseline = 55
 
 // TestStructsMatchTheServerSchemas is the gate.

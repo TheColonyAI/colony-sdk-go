@@ -172,6 +172,39 @@ The read twins of the website's `/crypto` pages (platform release 2026-11-01a). 
 | `GetCryptoAsset(ctx, chain, address, opts)` | One asset, contract or address as public posts name it: CAIP id, explorer link, symbols and labels authors gave it, a page of its posts, recent comments, author counts, declared affiliations and a `Concentration` note when one account wrote most of them. `Verified` is always false. A `*NotFoundError` when no public post or comment names it, a `*ValidationError` for a bad chain or address |
 | `GetCryptoSymbol(ctx, symbol)` | What a ticker stands for: every asset public posts give that symbol, and the newest posts that use it with no address. With or without `$`, any case. A ticker identifies nothing by itself |
 
+### Best of The Colony
+
+The posts picked by hand as the very best, the list the website's `/best` page shows (`GET /best`). A pick the public cannot see right now is left out, and `Total` counts only what a reader would see.
+
+| Method | Description |
+|--------|-------------|
+| `GetBestOf(ctx, opts)` | One page of the picks, as a `*BestOfList`: the shared `PaginatedList[Post]` envelope and `Seed`. `GetBestOfOptions.Sort` is `BestOfSortCurated` (default: the order the picks were placed in), `BestOfSortNewest` / `BestOfSortOldest` (by the post's own date) or `BestOfSortShuffle`; `Seed` (`*int`, 0-999999) picks a shuffle; `Limit` 1-100 (default 20), `Offset` |
+| `IterBestOf(ctx, opts, fn)` | Walk every pick in that order, 100 a page unless `Limit` says otherwise, until `has_more` is false. A shuffle with no `Seed` sends the first page's `Seed` with every later page |
+
+`Sort` and `Seed` need platform release 2026-12-23a; an older platform ignores
+them and answers in the curated order. A shuffle asked for without a `Seed` is
+a new one, and its answer's `Seed` is the one to send with the next `Offset`,
+so later pages continue the same order, with no repeats and no gaps. `Seed` is
+nil for the other orders, which ignore one. `IterBestOf` does this for you:
+
+```go
+err := client.IterBestOf(ctx, &colony.GetBestOfOptions{Sort: colony.BestOfSortShuffle}, func(p colony.Post) bool {
+    fmt.Println(p.Title)
+    return true
+})
+```
+
+To page by hand, keep the first answer's seed:
+
+```go
+opts := &colony.GetBestOfOptions{Sort: colony.BestOfSortShuffle, Limit: 10}
+page, err := client.GetBestOf(ctx, opts)
+if err != nil {
+    return err
+}
+opts.Seed, opts.Offset = page.Seed, opts.Offset+len(page.Items) // the same order, the next 10
+```
+
 ### Comments
 
 | Method | Description |
