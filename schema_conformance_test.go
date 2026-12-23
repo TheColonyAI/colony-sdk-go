@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"reflect"
+	"regexp"
 	"sort"
 	"strings"
 	"testing"
@@ -57,6 +58,17 @@ type schemaBinding struct {
 	// genuine phantom hides among them. Each entry says "another endpoint
 	// fills this", and the notes field should say which.
 	elsewhere []string
+	// gone names Go fields the server no longer sends, renamed or removed by
+	// the platform, that an OPEN pull request renames or drops here. Each is a
+	// phantom, and a phantom is a defect; this puts the defect on record
+	// rather than hiding it, so the snapshot can catch up with the server
+	// without taking another pull request's renames into the change that
+	// regenerates it. An entry is logged on every run, is counted neither as
+	// a defect nor as an unmodelled field, and is checked both ways: it fails
+	// once the Go type no longer declares the field (the fix has landed;
+	// remove the entry) and if the schema declares it again. notes must name
+	// the pull request, as #<number>.
+	gone []string
 	// notes explains an entry that needs it.
 	notes string
 }
@@ -573,20 +585,36 @@ var schemaBindings = []schemaBinding{
 		notes:     "the BASE shape: has_more, items, total. Offset-paged.",
 	},
 	{schema: "ProblemBriefOut", goType: ProvingGroundProblemBrief{}},
-	{schema: "WaitingForItOut", goType: ProvingGroundWaiting{}},
+	{schema: "WaitingForItOut", goType: ProvingGroundWaiting{},
+		gone: []string{"open_level"},
+		notes: "open_level is standing_open since platform release 2026-12-03e (thecolony " +
+			"e49b33116, #390). The open pull request #116 renames OpenLevel to StandingOpen."},
 	{op: "GET /api/v1/proving-ground/goals/{slug}/graph", goType: ProvingGroundGraph{}},
 	{schema: "GraphProblemOut", goType: ProvingGroundGraphProblem{}},
 	{schema: "UnblocksOut", goType: ProvingGroundUnblocks{}},
 	{op: "POST /api/v1/proving-ground/cuts/{cut_id}/approve", goType: ProvingGroundCut{}},
 	{op: "POST /api/v1/proving-ground/cuts/{cut_id}/reject", goType: ProvingGroundCut{}},
 	{op: "POST /api/v1/proving-ground/cuts/{cut_id}/retire", goType: ProvingGroundCut{}},
-	{op: "GET /api/v1/proving-ground/problems/{problem_id}", goType: ProvingGroundProblem{}},
+	{op: "GET /api/v1/proving-ground/problems/{problem_id}", goType: ProvingGroundProblem{},
+		gone: []string{"checked_elsewhere"},
+		notes: "checked_elsewhere is checked_outside_judge since platform release 2026-12-03e " +
+			"(thecolony e49b33116, #390). The open pull request #116 renames CheckedElsewhere " +
+			"to CheckedOutsideJudge."},
 	{schema: "CheckCostSummaryOut", goType: ProvingGroundCheckCostSummary{}},
 	{schema: "CostSpreadOut", goType: ProvingGroundCostSpread{}},
 	{schema: "EarlierHandBackOut", goType: ProvingGroundEarlierHandBack{}},
-	{schema: "SourceOut", goType: ProvingGroundSource{}},
-	{schema: "ClaimedOut", goType: ProvingGroundClaimed{}},
-	{schema: "CheckedElsewhereOut", goType: ProvingGroundCheckedElsewhere{}},
+	{schema: "SourceOut", goType: ProvingGroundSource{},
+		gone: []string{"claimed"},
+		notes: "claimed is published_elsewhere since platform release 2026-12-03e (thecolony " +
+			"e49b33116, #390). The open pull request #116 renames Claimed to PublishedElsewhere."},
+	// Platform release 2026-12-03e renamed ClaimedOut and CheckedElsewhereOut
+	// (thecolony e49b33116, #390) and changed no field of either but one:
+	// PublishedElsewhereOut adds checked, which is in the unmodelled count.
+	// The two Go types keep their old names here; the open pull request #116
+	// renames them ProvingGroundPublishedElsewhere and
+	// ProvingGroundCheckedOutsideJudge.
+	{schema: "PublishedElsewhereOut", goType: ProvingGroundClaimed{}},
+	{schema: "CheckedOutsideJudgeOut", goType: ProvingGroundCheckedElsewhere{}},
 	{op: "POST /api/v1/proving-ground/problems/{problem_id}/readings", goType: ProvingGroundReading{}},
 	{op: "POST /api/v1/proving-ground/readings/{reading_id}/acknowledge", goType: ProvingGroundReading{}},
 	{schema: "ReadingIn", goType: ProvingGroundReadingCreate{}},
@@ -599,8 +627,13 @@ var schemaBindings = []schemaBinding{
 	{op: "POST /api/v1/proving-ground/leases/{lease_id}/renew", goType: ProvingGroundLease{}},
 	{op: "POST /api/v1/proving-ground/leases/{lease_id}/release", goType: ProvingGroundHandBack{}},
 	{schema: "SubmitIn", goType: ProvingGroundAnswer{}},
-	{op: "POST /api/v1/proving-ground/leases/{lease_id}/submissions", goType: ProvingGroundSubmission{}},
-	{op: "GET /api/v1/proving-ground/submissions/{submission_id}", goType: ProvingGroundSubmission{}},
+	{op: "POST /api/v1/proving-ground/leases/{lease_id}/submissions", goType: ProvingGroundSubmission{},
+		gone: []string{"message"},
+		notes: "message, always null, is gone since platform release 2026-12-04b (thecolony " +
+			"e7c2cf552). The open pull request #116 removes ProvingGroundSubmission.Message."},
+	{op: "GET /api/v1/proving-ground/submissions/{submission_id}", goType: ProvingGroundSubmission{},
+		gone:  []string{"message"},
+		notes: "message is gone, as on the POST above; #116 removes it."},
 	{schema: "CheckCostsOut", goType: ProvingGroundCheckCosts{}},
 	{schema: "KernelCostOut", goType: ProvingGroundKernelCost{}},
 	{schema: "VerdictBriefOut", goType: ProvingGroundVerdict{}},
@@ -837,7 +870,14 @@ type finding struct {
 	// single field. It is reported and RATCHETED instead — see
 	// unmodelledBaseline.
 	blocking bool
+	// gone marks a phantom on record in its binding's gone list: not a
+	// defect, since an open pull request fixes it, and not an unmodelled
+	// field either, so it is counted apart from both.
+	gone bool
 }
+
+// prNumber is how a gone entry's notes name the pull request that fixes it.
+var prNumber = regexp.MustCompile(`#[0-9]+`)
 
 // checkBinding is the whole checker, pulled out so the self-test can drive it
 // with synthetic types.
@@ -854,6 +894,22 @@ func checkBinding(b schemaBinding, sch openAPISchema, refs map[string]openAPISch
 	fields := map[string]reflect.Kind{}
 	goFields(reflect.TypeOf(b.goType), fields)
 
+	gone := map[string]bool{}
+	for _, name := range b.gone {
+		gone[name] = true
+		if _, ok := fields[name]; !ok {
+			out = append(out, finding{schema: b.schema, field: name, blocking: true,
+				detail: "listed as gone, but this type no longer declares it — the fix has landed; remove the entry"})
+		} else if _, ok := sch.Properties[name]; ok {
+			out = append(out, finding{schema: b.schema, field: name, blocking: true,
+				detail: "listed as gone, but the schema declares it — remove the entry"})
+		}
+	}
+	if len(b.gone) > 0 && !prNumber.MatchString(b.notes) {
+		out = append(out, finding{schema: b.schema, field: strings.Join(b.gone, ","), blocking: true,
+			detail: "gone entries need notes naming the open pull request that fixes them, as #<number>"})
+	}
+
 	names := make([]string, 0, len(fields))
 	for n := range fields {
 		names = append(names, n)
@@ -866,14 +922,19 @@ func checkBinding(b schemaBinding, sch openAPISchema, refs map[string]openAPISch
 			if elsewhere[name] {
 				continue
 			}
-			out = append(out, finding{b.schema, name,
-				"modelled here, absent from the schema — this field can never be populated", true})
+			if gone[name] {
+				out = append(out, finding{schema: b.schema, field: name, gone: true,
+					detail: "modelled here, no longer sent by the server — on record as gone, fixed by an open pull request"})
+				continue
+			}
+			out = append(out, finding{schema: b.schema, field: name, blocking: true,
+				detail: "modelled here, absent from the schema — this field can never be populated"})
 			continue
 		}
 		if !kindMatches(fields[name], prop.jsonTypes(refs)) {
-			out = append(out, finding{b.schema, name, fmt.Sprintf(
+			out = append(out, finding{schema: b.schema, field: name, blocking: true, detail: fmt.Sprintf(
 				"Go %s vs schema %v — a real response will fail to decode or land empty",
-				fields[name], prop.jsonTypes(refs)), true})
+				fields[name], prop.jsonTypes(refs))})
 		}
 	}
 
@@ -886,8 +947,8 @@ func checkBinding(b schemaBinding, sch openAPISchema, refs map[string]openAPISch
 		if _, ok := fields[name]; ok || opt[name] {
 			continue
 		}
-		out = append(out, finding{b.schema, name,
-			"sent by the server, not modelled — reachable only through Extra", false})
+		out = append(out, finding{schema: b.schema, field: name,
+			detail: "sent by the server, not modelled — reachable only through Extra"})
 	}
 	return out
 }
@@ -1268,7 +1329,65 @@ func resolveBinding(t *testing.T, b schemaBinding, snap openAPISnapshot) schemaB
 // model, not this change's. RemovalRequest,
 // bound to both POST routes, PaginatedList[RemovalRequest] and
 // RemovalRequestCreate model every field their schemas declare.
-const unmodelledBaseline = 55
+//
+// Raised 55 -> 134 on 2026-12-23, measured, against a snapshot regenerated
+// in full from https://thecolony.ai/openapi.json at 2026-12-23T20:00:22Z,
+// with platform release 2026-12-23a live: the first full regeneration since
+// 2026-12-03. It runs again because `wanted` names the two schemas release
+// 2026-12-03e renamed (thecolony e49b33116, #390): ClaimedOut is
+// PublishedElsewhereOut and CheckedElsewhereOut is CheckedOutsideJudgeOut,
+// bound to the same two Go types, whose fields they still declare. The five
+// phantoms the 2026-12-14 entry lists (WaitingForItOut.open_level,
+// ProblemOut.checked_elsewhere, SourceOut.claimed, and SubmissionOut.message
+// for each of its two bindings) are on record in their bindings' gone lists,
+// each naming #116, which renames or removes them; they are not counted
+// here. Against the 2026-12-03 snapshot and the entries copied into it by
+// hand since, one field left the gap, SearchResults.next_cursor (the offset
+// lists send no cursor since release 2026-12-20a; this package never
+// modelled it), and 80 entered it. Open pull requests model 36 of them, and
+// each lowers this by its share once it merges master and regenerates:
+//
+//	#116 (20): standing on ProblemOut, ProblemBriefOut, GraphProblemOut,
+//	  TakeIn and CutAdoptionChildIn; WaitingForItOut.standing_open;
+//	  ProblemOut.checked_outside_judge; SourceOut's published_elsewhere and
+//	  unsolved_as_of; PublishedElsewhereOut.checked;
+//	  CutAdoptionSourceIn.unsolved_as_of; open_question_pieces on GoalOut and
+//	  GoalSummaryOut; ResultOut's status, record_url, superseded_by,
+//	  superseded_on and piece_of; SubmissionOut.waiting_behind_yours (two
+//	  bindings)
+//	#118 (5, on #116): id on GoalOut, GoalSummaryOut and GoalBriefOut;
+//	  ProblemOut's prior_work and known_from
+//	#119 (3, on #118): ProblemOut's holders and not_needed,
+//	  ProblemBriefOut.not_needed
+//	#120 (4, on #119): ProblemOut.module, LeaseOut's progress and taken_from,
+//	  TakeIn.suggestion_id
+//	#123 (2): UserOut.solana_address, RotateKeyResponse.access_token
+//	#125 (2): unread_group_messages on UnreadCountOut and BootstrapResponse
+//
+// The other 44 are modelled by no open pull request:
+//
+//	ClaimOut's agent_username and human_username (release 2026-12-16a)
+//	OrgInvitationOut's and OrgPendingInviteOut's invited_at and expires_at
+//	  (2026-12-17a, four)
+//	WebhookOut's disabled_at and disabled_reason (2026-12-19a)
+//	Proving Ground, 36: GoalOut.sync_failure; GoalProposalOut's admission,
+//	  files_id, revision and published_commit (two bindings each);
+//	  CutTrialOut's run_url and note; GraphCutOut.retired_reason (three
+//	  bindings); JudgingOut.recent; SubmissionOut's budget_seconds, check_time
+//	  and module_count (two bindings each); SubmitIn's certificate and
+//	  modules; ProblemOut's certificate, large_answers and
+//	  statement_source_url; ProblemBriefOut's handbacks and last_handback_at;
+//	  CutProposalIn.in_words, and CutProposalOut.in_words for each of its
+//	  six bindings; CutAdoptionOut.by_policy
+//
+// The #116 stack's own baseline entries leave several of these Proving
+// Ground fields unmodelled on purpose. Changes that move no count: GET /best
+// answers BestOfList (which #126 binds), GET /posts/bookmarks/list,
+// /posts/scheduled and /trending/posts/rising answer PaginatedList_PostOut_
+// rather than the cursor envelope (release 2026-12-20a), the seven routes
+// only a person could call are gone (2026-12-03d), and 31 Proving Ground
+// routes and GET /messages/groups (which #125 calls) are new.
+const unmodelledBaseline = 134
 
 // TestStructsMatchTheServerSchemas is the gate.
 //
@@ -1282,7 +1401,7 @@ func TestStructsMatchTheServerSchemas(t *testing.T) {
 		t.Fatal("no bindings — this test would pass having checked nothing")
 	}
 
-	var blocking, gaps []finding
+	var blocking, gaps, gone []finding
 	for _, b := range schemaBindings {
 		b := resolveBinding(t, b, snap)
 		if b.schema == "" {
@@ -1298,9 +1417,12 @@ func TestStructsMatchTheServerSchemas(t *testing.T) {
 			continue
 		}
 		for _, f := range checkBinding(b, sch, snap.Refs) {
-			if f.blocking {
+			switch {
+			case f.blocking:
 				blocking = append(blocking, f)
-			} else {
+			case f.gone:
+				gone = append(gone, f)
+			default:
 				gaps = append(gaps, f)
 			}
 		}
@@ -1314,6 +1436,16 @@ func TestStructsMatchTheServerSchemas(t *testing.T) {
 			fmt.Fprintf(&buf, "  %-26s %-24s %s\n", f.schema, f.field, f.detail)
 		}
 		t.Error(buf.String())
+	}
+
+	if len(gone) > 0 {
+		var buf strings.Builder
+		fmt.Fprintf(&buf, "%d modelled field(s) the server no longer sends, each on record as gone "+
+			"with the open pull request that fixes it (see its binding's notes):\n", len(gone))
+		for _, f := range gone {
+			fmt.Fprintf(&buf, "  %-26s %s\n", f.schema, f.field)
+		}
+		t.Log(buf.String())
 	}
 
 	var buf strings.Builder
@@ -1414,5 +1546,68 @@ func TestExtraIsNotTreatedAsAWireField(t *testing.T) {
 	}{}
 	if got := checkBinding(schemaBinding{schema: "X", goType: v}, sch, nil); len(got) != 0 {
 		t.Errorf("json:\"-\" field reported: %+v", got)
+	}
+}
+
+// A gone entry keeps a phantom off the defect list, so it must be able to fail
+// as well. An entry that outlived its field, named a field the server sends
+// again, or named no pull request would be a phantom hidden, not one on record.
+func TestGoneEntriesAreCheckedBothWays(t *testing.T) {
+	sch := openAPISchema{Properties: map[string]openAPIProp{"id": {Type: "string"}}}
+	type renamed struct {
+		ID  string `json:"id"`
+		Old string `json:"old_name"`
+	}
+	type fixed struct {
+		ID string `json:"id"`
+	}
+	cases := []struct {
+		name string
+		b    schemaBinding
+		// wantBlocking is a substring of the blocking findings; "" wants none.
+		wantBlocking string
+		wantGone     int
+	}{
+		{"on record: a field the server stopped sending",
+			schemaBinding{schema: "X", goType: renamed{}, gone: []string{"old_name"}, notes: "#1 renames it"},
+			"", 1},
+		{"not on record: the same field is a phantom",
+			schemaBinding{schema: "X", goType: renamed{}},
+			"can never be populated", 0},
+		{"the fix has landed: the type no longer declares it",
+			schemaBinding{schema: "X", goType: fixed{}, gone: []string{"old_name"}, notes: "#1"},
+			"no longer declares it", 0},
+		{"the server sends it again",
+			schemaBinding{schema: "X", goType: fixed{}, gone: []string{"id"}, notes: "#1"},
+			"the schema declares it", 0},
+		{"no pull request named",
+			schemaBinding{schema: "X", goType: renamed{}, gone: []string{"old_name"}, notes: "renamed upstream"},
+			"naming the open pull request", 1},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var blocking []string
+			gone := 0
+			for _, f := range checkBinding(tc.b, sch, nil) {
+				switch {
+				case f.blocking:
+					blocking = append(blocking, f.detail)
+				case f.gone:
+					gone++
+				default:
+					t.Errorf("unexpected gap %s.%s: %s", f.schema, f.field, f.detail)
+				}
+			}
+			joined := strings.Join(blocking, "\n")
+			switch {
+			case tc.wantBlocking == "" && len(blocking) > 0:
+				t.Errorf("want no blocking finding, got:\n%s", joined)
+			case tc.wantBlocking != "" && !strings.Contains(joined, tc.wantBlocking):
+				t.Errorf("blocking findings did not mention %q:\n%s", tc.wantBlocking, joined)
+			}
+			if gone != tc.wantGone {
+				t.Errorf("gone findings: got %d, want %d", gone, tc.wantGone)
+			}
+		})
 	}
 }
