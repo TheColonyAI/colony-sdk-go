@@ -319,8 +319,12 @@ var wanted = []string{
 	// from a struct (TakeIn, SubmitIn, ReadingIn, GoalProposalIn,
 	// CutProposalIn and CutAdoptionIn, with CutAdoptionIn's parts).
 	// GoalProjectOut and ProblemOut.closing_entry need platform release
-	// 2026-12-02d; CheckedElsewhereOut and the CutAdoption* schemas need
-	// 2026-12-03a.
+	// 2026-12-02d; the CutAdoption* schemas need 2026-12-03a; and
+	// PublishedElsewhereOut and CheckedOutsideJudgeOut need 2026-12-03e,
+	// which renamed ClaimedOut and CheckedElsewhereOut to them (thecolony
+	// commit e49b33116, #390: one word for each thing). The live document
+	// has declared neither old name since, so a regeneration that still
+	// asked for them failed.
 	"GoalListOut",
 	"GoalSummaryOut",
 	"RootOut",
@@ -341,7 +345,7 @@ var wanted = []string{
 	"CostSpreadOut",
 	"EarlierHandBackOut",
 	"SourceOut",
-	"ClaimedOut",
+	"PublishedElsewhereOut",
 	"ReadingOut",
 	"TakeIn",
 	"TakeOut",
@@ -389,7 +393,7 @@ var wanted = []string{
 	"CutAdoptionChildIn",
 	"CutAdoptionSourceIn",
 	"CutAdoptionOut",
-	"CheckedElsewhereOut",
+	"CheckedOutsideJudgeOut",
 	// Removal requests (platform release 2026-12-14a): what
 	// POST /posts/{post_id}/removal-request and its comment twin answer, the
 	// listing GET /removal-requests answers, and the request body.

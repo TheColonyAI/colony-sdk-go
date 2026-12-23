@@ -69,7 +69,12 @@ The checker distinguishes two severities:
 
 - **Type mismatches and phantom fields fail the build.** A phantom field is a
   lie — it can never be populated, and a caller branching on it has a branch
-  that never fires.
+  that never fires. The one exception is a field the server renamed or removed
+  that an *open* pull request already renames or drops: its binding lists it in
+  `gone`, with notes naming that pull request, so the snapshot can catch up
+  with the server before that change merges. Such an entry is logged on every
+  run and fails once the struct no longer declares the field, or if the server
+  sends it again.
 - **Unmodelled fields are reported and ratcheted.** The server sending a field
   this package does not name is a gap, not a defect, because `Extra` makes it
   reachable. `unmodelledBaseline` fails if the number grows *or* shrinks, so
