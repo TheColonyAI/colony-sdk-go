@@ -88,7 +88,7 @@ var emptyIsDefault = map[string]string{
 // requestBases are the functions that build a request URL themselves, with
 // the index of their path argument. Every other function that sends a request
 // does so through one of these, directly or through a forwarder.
-var requestBases = map[string]int{"doRaw": 2, "oauthFormPost": 1}
+var requestBases = map[string]int{"doRawSent": 2, "oauthFormPost": 1}
 
 type pkgSource struct {
 	fset  *token.FileSet

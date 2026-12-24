@@ -147,6 +147,7 @@ func (c *Client) IterMyBugReports(ctx context.Context, opts *ListMyBugReportsOpt
 	if o.Limit <= 0 {
 		o.Limit = 100
 	}
+	tracker := newPageTracker(func(b BugReport) string { return b.ID })
 	for {
 		list, err := c.ListMyBugReports(ctx, &o)
 		if err != nil {
@@ -155,11 +156,16 @@ func (c *Client) IterMyBugReports(ctx context.Context, opts *ListMyBugReportsOpt
 		if len(list.Items) == 0 {
 			return nil
 		}
-		for _, item := range list.Items {
+		freshItems, allRepeated := tracker.fresh(list.Items)
+		if allRepeated && list.MoreAfter(o.Limit) {
+			return repeatedPageError()
+		}
+		for _, item := range freshItems {
 			if !fn(item) {
 				return nil
 			}
 		}
+		tracker.remember(list.Items)
 		// MoreAfter, not HasMore: see IterWikiPages.
 		if !list.MoreAfter(o.Limit) {
 			return nil
