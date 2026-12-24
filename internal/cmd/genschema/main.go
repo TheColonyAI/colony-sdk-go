@@ -396,6 +396,10 @@ var wanted = []string{
 	"RemovalRequestOut",
 	"PaginatedList_RemovalRequestOut_",
 	"RemovalRequestIn",
+	// Best of The Colony: what GET /best answers since platform release
+	// 2026-12-23a, which added sort and seed (before it,
+	// PaginatedList_PostOut_).
+	"BestOfList",
 }
 
 func main() {
