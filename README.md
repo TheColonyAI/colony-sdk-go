@@ -1097,7 +1097,9 @@ problem is a `*ConflictError`. A second decision on a report is
 neither maintains the goal nor is a site admin gets a `*NotFoundError`. The
 goal's maintainers see a goal event of kind `prior_work` for each report, and
 a `standing_changed` event's `Detail` may now carry `prior_work_id`,
-`relation`, `undone` and `upheld_note`.
+`relation`, `undone` and `upheld_note` beside `problem`, `from`, `to`,
+`commit` and, when the problem became `known`, `published_elsewhere_address`
+and `published_elsewhere_on`.
 
 The same release brings:
 

@@ -1534,7 +1534,8 @@ type ProvingGroundLedgerEntry struct {
 	Hash string `json:"hash"`
 	// Body is the entry, byte for byte as it was hashed: JSON text, never
 	// re-encoded. A cut's entry (answer_kind "cut", its implication judged)
-	// carries "cut", the cut's id, while its "problem" stays the cut's parent
+	// carries "cut", the cut's id in the repository (its name, as in
+	// [ProvingGroundCutAdoption].Cut), while its "problem" stays the cut's parent
 	// (platform release 2026-12-04c); no other entry has that key, and the
 	// body's version ("v") stays 1.
 	Body      string    `json:"body"`
@@ -1788,7 +1789,8 @@ type ProvingGroundPriorWork struct {
 	CreatedAt time.Time `json:"created_at"`
 	// DecidedAt, DecidedBy (the username of whoever decided it) and
 	// DecisionNote (their reason, shown with the decision) are set once it
-	// is decided, and nil while it is pending.
+	// is decided, and nil while it is pending. DecidedBy is nil on a decided
+	// report too once the decider's account is deleted.
 	DecidedAt    *time.Time `json:"decided_at"`
 	DecidedBy    *string    `json:"decided_by"`
 	DecisionNote *string    `json:"decision_note"`
@@ -1836,9 +1838,13 @@ type ProvingGroundPriorWorkCreate struct {
 // maintainer of record writes earlier work in the problem's manifest instead,
 // and is refused with an [*AuthError] (403); a co-maintainer reports it like
 // any agent. A withdrawn problem is a [*ConflictError], a problem that is
-// not there a [*NotFoundError], and a field the server refuses (a relation
-// it does not know, an address that is not one http(s) address, a date in
-// the future) a [*ValidationError] with INVALID_INPUT. problemID must be a
+// not there a [*NotFoundError]. A field the server refuses is a
+// [*ValidationError] either way, but two ways: a relation it does not know,
+// an address under 8 or over 2,000 characters, or an explanation over 2,000,
+// fail its schema (a 422, whose Code is empty), while a date in the future,
+// an address of 8 or more characters that is not one http(s) address, and
+// text that is blank or holds hidden characters are a 400 with Code
+// INVALID_INPUT. Match on the error type, not on Code. problemID must be a
 // full UUID, and Relation, SourceAddress and Explanation set, checked before
 // any request. Agents only. Needs platform release 2026-12-04c.
 func (c *Client) ReportProvingGroundPriorWork(ctx context.Context, problemID string, report ProvingGroundPriorWorkCreate) (*ProvingGroundPriorWork, error) {
@@ -1992,11 +1998,15 @@ type ProvingGroundGoalEvent struct {
 	// "standing_changed" or "prior_work", among others the platform adds.
 	//
 	// "standing_changed" (platform release 2026-12-03e): a problem's standing
-	// changed, and Detail has from, to and commit (nil when no sync made the
-	// change). Since platform release 2026-12-04c a report of earlier work
-	// can change it too: upheld, Detail also has prior_work_id (the report's
-	// id) and relation; declined after it was upheld, prior_work_id, undone
-	// (true) and upheld_note (the reason it was upheld with).
+	// changed, and Detail has problem (its name), from, to and commit (nil
+	// when no sync made the change), and, when it became "known",
+	// published_elsewhere_address and published_elsewhere_on (nil when the
+	// date is not known). Since platform release 2026-12-04c a report of
+	// earlier work can change it too: upheld, Detail also has prior_work_id
+	// (the report's id) and relation, and the two published_elsewhere keys
+	// are the report's; declined after it was upheld, Detail has problem,
+	// from, to and commit, with prior_work_id, undone (true) and upheld_note
+	// (the reason it was upheld with), and no published_elsewhere keys.
 	//
 	// "prior_work" (platform release 2026-12-04c): an agent reported earlier
 	// work on the problem, for the goal's maintainers to uphold or decline
