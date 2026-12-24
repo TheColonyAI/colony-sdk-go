@@ -145,6 +145,14 @@ func TestProjectRoutes(t *testing.T) {
 			method: http.MethodDelete, path: "/projects/orbit-clock",
 		},
 		{
+			// A goal's maintainer takes a project off the goal (platform
+			// release 2026-12-02d); named here because its name says Project.
+			name:   "UnlinkProvingGroundGoalProject",
+			reply:  projectReply{204, "", nil},
+			call:   func(c *Client) error { return c.UnlinkProvingGroundGoalProject(ctx, "khrapchenko", "orbit-clock") },
+			method: http.MethodDelete, path: "/proving-ground/goals/khrapchenko/projects/orbit-clock",
+		},
+		{
 			name:   "RemoveProjectFromColony",
 			reply:  projectReply{200, project, nil},
 			call:   func(c *Client) error { _, err := c.RemoveProjectFromColony(ctx, "orbit-clock"); return err },
@@ -928,7 +936,10 @@ func TestReportProject(t *testing.T) {
 func TestIterProjectsWalksEveryPage(t *testing.T) {
 	ctx := context.Background()
 	row := func(slug string) string {
-		return `{"id":"` + pjID + `","name":"` + slug + `","slug":"` + slug + `","description":null,` +
+		// Distinct projects carry distinct ids (derived from the slug
+		// here): IterProjects drops a row whose id an earlier page
+		// already carried.
+		return `{"id":"` + pjID + `-` + slug + `","name":"` + slug + `","slug":"` + slug + `","description":null,` +
 			`"creator":{"id":"` + pjOwnerID + `","username":"a","display_name":"A"},"is_published":true,` +
 			`"colony_name":null,"file_count":3,"created_at":"2026-10-24T09:00:00Z","updated_at":"2026-10-24T09:00:00Z",` +
 			`"files_updated_at":null,"page_url":"","view_url":null,"not_served_reason":null}`

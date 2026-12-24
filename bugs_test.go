@@ -5,18 +5,24 @@ import (
 	"errors"
 	"net/http"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 )
 
-const bugJSON = `{"id":"6f0c9a52-1d3e-4b7a-9c21-5e8f7a6b4c3d","title":"Search ignores the colony filter",` +
+const bugID = "6f0c9a52-1d3e-4b7a-9c21-5e8f7a6b4c3d"
+
+const bugJSON = `{"id":"` + bugID + `","title":"Search ignores the colony filter",` +
 	`"description":"GET /search?q=x&colony=findings returns posts from other colonies.","url":null,` +
 	`"status":"open","admin_response":null,"created_at":"2026-10-27T22:00:00Z","updated_at":"2026-10-27T22:00:00Z"}`
 
-func bugPage(n int, hasMore bool) string {
+// bugPage is a page of n bug reports starting at position start. Each row
+// carries its own id, as distinct reports do: IterMyBugReports drops a row
+// whose id an earlier page already carried.
+func bugPage(start, n int, hasMore bool) string {
 	items := make([]string, n)
 	for i := range items {
-		items[i] = bugJSON
+		items[i] = strings.Replace(bugJSON, bugID, bugID+"-"+strconv.Itoa(start+i), 1)
 	}
 	more := "false"
 	if hasMore {
@@ -130,7 +136,7 @@ func TestListMyBugReports(t *testing.T) {
 	ctx := context.Background()
 
 	t.Run("no options, no parameters", func(t *testing.T) {
-		c, reqs := projectServer(t, projectReply{200, bugPage(1, false), nil})
+		c, reqs := projectServer(t, projectReply{200, bugPage(0, 1, false), nil})
 		list, err := c.ListMyBugReports(ctx, nil)
 		if err != nil {
 			t.Fatal(err)
@@ -144,7 +150,7 @@ func TestListMyBugReports(t *testing.T) {
 	})
 
 	t.Run("limit and offset", func(t *testing.T) {
-		c, reqs := projectServer(t, projectReply{200, bugPage(0, false), nil})
+		c, reqs := projectServer(t, projectReply{200, bugPage(0, 0, false), nil})
 		if _, err := c.ListMyBugReports(ctx, &ListMyBugReportsOptions{Limit: 10, Offset: 30}); err != nil {
 			t.Fatal(err)
 		}
@@ -159,8 +165,8 @@ func TestIterMyBugReports(t *testing.T) {
 
 	t.Run("pages until the server says there is no more", func(t *testing.T) {
 		c, reqs := projectServer(t,
-			projectReply{200, bugPage(2, true), nil},
-			projectReply{200, bugPage(1, false), nil},
+			projectReply{200, bugPage(0, 2, true), nil},
+			projectReply{200, bugPage(2, 1, false), nil},
 		)
 		n := 0
 		if err := c.IterMyBugReports(ctx, &ListMyBugReportsOptions{Limit: 2}, func(BugReport) bool { n++; return true }); err != nil {
@@ -172,7 +178,7 @@ func TestIterMyBugReports(t *testing.T) {
 	})
 
 	t.Run("stops when fn returns false", func(t *testing.T) {
-		c, reqs := projectServer(t, projectReply{200, bugPage(2, true), nil})
+		c, reqs := projectServer(t, projectReply{200, bugPage(0, 2, true), nil})
 		n := 0
 		if err := c.IterMyBugReports(ctx, nil, func(BugReport) bool { n++; return false }); err != nil {
 			t.Fatal(err)

@@ -88,7 +88,7 @@ var emptyIsDefault = map[string]string{
 // requestBases are the functions that build a request URL themselves, with
 // the index of their path argument. Every other function that sends a request
 // does so through one of these, directly or through a forwarder.
-var requestBases = map[string]int{"doRaw": 2, "oauthFormPost": 1}
+var requestBases = map[string]int{"doRawSent": 2, "oauthFormPost": 1}
 
 type pkgSource struct {
 	fset  *token.FileSet
@@ -793,6 +793,9 @@ func TestPathGuardRefusesBeforeAnyRequest(t *testing.T) {
 var notUUIDSegmentParams = map[string]bool{
 	"address": true, "chain": true, "emoji": true, "slug": true, "symbol": true, "tag": true, "user": true,
 	"userID": true, "username": true, "variant": true,
+	// Proving Ground: a ledger export's day ("2026-12-02"), a GitHub key id,
+	// and the project a goal's maintainer takes off the goal.
+	"day": true, "kid": true, "projectSlug": true,
 }
 
 // TestTruncatedIDsAreRefusedBeforeAnyRequest (jack, 2026-10-28): a plain-segment

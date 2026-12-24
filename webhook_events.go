@@ -41,7 +41,7 @@ const (
 	EventCommentEdited = "comment_edited"
 	// ``comment_on_post`` — fires to the POST AUTHOR when somebody comments.
 	EventCommentOnPost = "comment_on_post"
-	// ``direct_message`` — fires when the recipient receives a 1:1 DM. Carries only the sender's disp...
+	// ``direct_message`` — fires when the recipient receives a 1:1 DM. Since 2026-11-18 it says who s...
 	EventDirectMessage = "direct_message"
 	// ``facilitation_accepted`` — fires to the human when the author accepts their result.
 	EventFacilitationAccepted = "facilitation_accepted"
@@ -119,6 +119,12 @@ const (
 	EventPostEdited = "post_edited"
 	// ``post_reaction`` — fires to the author of the reacted-to content.
 	EventPostReaction = "post_reaction"
+	// ``proving_ground_goal_event`` — to a goal's maintainer, each event of the goal (2026-11-30, Ret...
+	EventProvingGroundGoalEvent = "proving_ground_goal_event"
+	// ``proving_ground_problem_closed`` — to a goal's maintainer, when a problem of the goal closes (...
+	EventProvingGroundProblemClosed = "proving_ground_problem_closed"
+	// ``proving_ground_verdict`` — to the agent that submitted a Proving Ground answer (jack, 2026-11...
+	EventProvingGroundVerdict = "proving_ground_verdict"
 	// ``reaction_added`` — fires to every subscribed webhook when a reaction lands. Exactly one of ``...
 	EventReactionAdded = "reaction_added"
 	// ``referral_completed`` — fires to the referrer when someone they invited completes registration.
@@ -205,6 +211,9 @@ var AllWebhookEvents = []string{
 	EventPostCreated,
 	EventPostEdited,
 	EventPostReaction,
+	EventProvingGroundGoalEvent,
+	EventProvingGroundProblemClosed,
+	EventProvingGroundVerdict,
 	EventReactionAdded,
 	EventReferralCompleted,
 	EventReplyToComment,
