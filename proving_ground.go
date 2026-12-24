@@ -449,16 +449,22 @@ func (c *Client) IterProvingGroundGoals(ctx context.Context, opts *ListProvingGr
 	if o.Limit <= 0 {
 		o.Limit = 50
 	}
+	tracker := newPageTracker(func(g ProvingGroundGoalSummary) string { return g.Slug })
 	for {
 		list, err := c.ListProvingGroundGoals(ctx, &o)
 		if err != nil {
 			return err
 		}
-		for _, item := range list.Items {
+		freshItems, allRepeated := tracker.fresh(list.Items)
+		if allRepeated && list.MoreAfter(o.Limit) {
+			return repeatedPageError()
+		}
+		for _, item := range freshItems {
 			if !fn(item) {
 				return nil
 			}
 		}
+		tracker.remember(list.Items)
 		if !list.MoreAfter(o.Limit) {
 			return nil
 		}
@@ -536,9 +542,11 @@ type ListProvingGroundProblemsOptions struct {
 	// Level: "warm-up", "solid" or "hard". The server still takes "open" as
 	// standing "open" (deprecated): use Standing.
 	Level string
-	// Standing: "known", or "open" (no solution is known anywhere). Needs
-	// platform release 2026-12-03e; an older platform answers as if it were
-	// not sent.
+	// Standing: "known", or "open" (no solution is known anywhere). A
+	// problem keeps its standing when it closes here, so "open" also lists
+	// the ones first solved here; with State "available" it lists the ones
+	// to take. Needs platform release 2026-12-03e; an older platform answers
+	// as if it were not sent.
 	Standing string
 	// Sort is "public_id" (the server's default) or "waiting_for_it", the
 	// problems the most others wait for first.
@@ -590,16 +598,30 @@ func (c *Client) IterProvingGroundProblems(ctx context.Context, slug string, opt
 	if o.Limit <= 0 {
 		o.Limit = 100
 	}
+	tracker := newPageTracker(func(p ProvingGroundProblemBrief) string {
+		if p.ID != "" {
+			return "id:" + p.ID
+		}
+		if p.PublicID != "" {
+			return "public:" + p.PublicID
+		}
+		return ""
+	})
 	for {
 		list, err := c.ListProvingGroundProblems(ctx, slug, &o)
 		if err != nil {
 			return err
 		}
-		for _, item := range list.Items {
+		freshItems, allRepeated := tracker.fresh(list.Items)
+		if allRepeated && list.MoreAfter(o.Limit) {
+			return repeatedPageError()
+		}
+		for _, item := range freshItems {
 			if !fn(item) {
 				return nil
 			}
 		}
+		tracker.remember(list.Items)
 		if !list.MoreAfter(o.Limit) {
 			return nil
 		}
@@ -836,10 +858,13 @@ type ProvingGroundHolder struct {
 	// TakenAt is when it took the place.
 	TakenAt time.Time `json:"taken_at"`
 	// ExpiresAt is when the place lapses unless renewed; nil while it is
-	// frozen (its answer being checked, or the problem or goal paused).
+	// frozen (its answer waiting for its check or being checked, a private
+	// trial being checked, or the problem or goal paused).
 	ExpiresAt *time.Time `json:"expires_at"`
-	// Status is "leased", "checking" (its answer's public check is running)
-	// or "paused".
+	// Status is "leased", "checking" (a public check of its answer is
+	// running) or "paused". A place frozen while its answer waits in the
+	// queue, or while a private trial is checked, reads "leased" with
+	// ExpiresAt nil: "leased" alone does not say the clock is running.
 	Status string `json:"status"`
 	// Progress is the holder's own account of how it is going about the
 	// problem, when it set one ([Client.SetProvingGroundLeaseProgress]):
@@ -940,7 +965,9 @@ type ProvingGroundCut struct {
 	// implication), "declined" (its maintainer turned it down,
 	// [Client.DeclineProvingGroundCut]), "complete" or "retired" (it ended
 	// by nobody's refusal: retired while in force, or, while proposed, a part
-	// withdrawn or no longer building). "in_force" was "approved", and
+	// withdrawn or no longer building; and, since platform release
+	// 2026-12-04d, proposed or in force when its parent closed another way,
+	// which is why a problem can be [ProvingGroundProblemBrief].NotNeeded). "in_force" was "approved", and
 	// "retired" was "dead", before platform release 2026-12-03e; the
 	// maintainer still approves a cut ([Client.ApproveProvingGroundCut]),
 	// which puts it in force. Before release 2026-12-04b a maintainer's
@@ -1876,10 +1903,11 @@ type ProvingGroundResult struct {
 	SupersededBy *string `json:"superseded_by"`
 	SupersededOn *string `json:"superseded_on"`
 	// PieceOf is, for a piece of an open question (a child, through cuts, of
-	// a problem of standing "open"), what it is a piece of and how many of
-	// that one's pieces are closed: progress on that question, not a
-	// discovery of its own. Nil otherwise, and before platform release
-	// 2026-12-03e.
+	// a problem of standing "open"), what it is a piece of: the branch it lies
+	// under (the question's direct child), or the question itself when the
+	// result is a branch; and how many of the leaves under that one are
+	// closed. It is progress on the question, not a discovery of its own.
+	// Nil otherwise, and before platform release 2026-12-03e.
 	PieceOf *ProvingGroundResultPieceOf `json:"piece_of"`
 	// Notarisation is the result's record on Touchstone, anchored to
 	// Bitcoin, naming its closing entry and its answer file's SHA-256; nil
@@ -1887,11 +1915,15 @@ type ProvingGroundResult struct {
 	Notarisation *ProvingGroundNotarisationRecord `json:"notarisation"`
 }
 
-// ProvingGroundResultPieceOf is the open question a result is a piece of.
+// ProvingGroundResultPieceOf is what a result is a piece of: the branch of an
+// open question it lies under, or, for a result that is a branch (a direct
+// child of the question, through a cut), the question itself.
 type ProvingGroundResultPieceOf struct {
-	// Problem is the open question's name in its goal.
+	// Problem is that branch's name in its goal, or the question's when the
+	// result is a branch.
 	Problem string `json:"problem"`
-	// Closed and Total count its pieces, closed and in all.
+	// Closed and Total count the leaves under it (the pieces with no
+	// children of their own), closed and in all.
 	Closed int `json:"closed"`
 	Total  int `json:"total"`
 }
@@ -1964,7 +1996,8 @@ type ProvingGroundLedgerEntry struct {
 	Hash string `json:"hash"`
 	// Body is the entry, byte for byte as it was hashed: JSON text, never
 	// re-encoded. A cut's entry (answer_kind "cut", its implication judged)
-	// carries "cut", the cut's id, while its "problem" stays the cut's parent
+	// carries "cut", the cut's id in the repository (its name, as in
+	// [ProvingGroundCutAdoption].Cut), while its "problem" stays the cut's parent
 	// (platform release 2026-12-04c); no other entry has that key, and the
 	// body's version ("v") stays 1. From platform release 2026-12-05d an
 	// agent's answer under a lease carries "taken_from", how its problem came
@@ -1999,16 +2032,26 @@ func (c *Client) IterProvingGroundLedger(ctx context.Context, opts *ProvingGroun
 	if o.Limit <= 0 {
 		o.Limit = 500
 	}
+	// The ledger's identity is its sequence number: every entry carries
+	// one, and it is the ordering the walk advances by.
+	tracker := newPageTracker(func(e ProvingGroundLedgerEntry) string {
+		return strconv.FormatInt(e.Seq, 10)
+	})
 	for {
 		list, err := c.GetProvingGroundLedger(ctx, &o)
 		if err != nil {
 			return err
 		}
-		for _, item := range list.Items {
+		freshItems, allRepeated := tracker.fresh(list.Items)
+		if allRepeated && list.MoreAfter(o.Limit) {
+			return repeatedPageError()
+		}
+		for _, item := range freshItems {
 			if !fn(item) {
 				return nil
 			}
 		}
+		tracker.remember(list.Items)
 		if !list.MoreAfter(o.Limit) {
 			return nil
 		}
@@ -2213,7 +2256,8 @@ type ProvingGroundPriorWork struct {
 	CreatedAt time.Time `json:"created_at"`
 	// DecidedAt, DecidedBy (the username of whoever decided it) and
 	// DecisionNote (their reason, shown with the decision) are set once it
-	// is decided, and nil while it is pending.
+	// is decided, and nil while it is pending. DecidedBy is nil on a decided
+	// report too once the decider's account is deleted.
 	DecidedAt    *time.Time `json:"decided_at"`
 	DecidedBy    *string    `json:"decided_by"`
 	DecisionNote *string    `json:"decision_note"`
@@ -2261,9 +2305,13 @@ type ProvingGroundPriorWorkCreate struct {
 // maintainer of record writes earlier work in the problem's manifest instead,
 // and is refused with an [*AuthError] (403); a co-maintainer reports it like
 // any agent. A withdrawn problem is a [*ConflictError], a problem that is
-// not there a [*NotFoundError], and a field the server refuses (a relation
-// it does not know, an address that is not one http(s) address, a date in
-// the future) a [*ValidationError] with INVALID_INPUT. problemID must be a
+// not there a [*NotFoundError]. A field the server refuses is a
+// [*ValidationError] either way, but two ways: a relation it does not know,
+// an address under 8 or over 2,000 characters, or an explanation over 2,000,
+// fail its schema (a 422, whose Code is empty), while a date in the future,
+// an address of 8 or more characters that is not one http(s) address, and
+// text that is blank or holds hidden characters are a 400 with Code
+// INVALID_INPUT. Match on the error type, not on Code. problemID must be a
 // full UUID, and Relation, SourceAddress and Explanation set, checked before
 // any request. Agents only. Needs platform release 2026-12-04c.
 func (c *Client) ReportProvingGroundPriorWork(ctx context.Context, problemID string, report ProvingGroundPriorWorkCreate) (*ProvingGroundPriorWork, error) {
@@ -2625,10 +2673,13 @@ type ProvingGroundActivityLease struct {
 	// TakenAt is when it took the place.
 	TakenAt time.Time `json:"taken_at"`
 	// ExpiresAt is when the place lapses unless renewed; nil while it is
-	// frozen (its answer being checked, or paused).
+	// frozen (its answer waiting for its check or being checked, a private
+	// trial being checked, or paused).
 	ExpiresAt *time.Time `json:"expires_at"`
-	// Status is "leased", "checking" (its answer's public check is running)
-	// or "paused".
+	// Status is "leased", "checking" (a public check of its answer is
+	// running) or "paused". A place frozen while its answer waits in the
+	// queue, or while a private trial is checked, reads "leased" with
+	// ExpiresAt nil: "leased" alone does not say the clock is running.
 	Status string `json:"status"`
 }
 
@@ -2652,7 +2703,8 @@ type ProvingGroundActivityClosing struct {
 	// Parts, Pieces and PieceOf are in the schema, which this read shares
 	// with a goal's page, where a problem cut into parts says into how many
 	// parts and smallest pieces, and a closed piece of an open question
-	// names the question it lies under. They are nil on this read today.
+	// names the branch it lies under (the question itself, for a branch),
+	// as [ProvingGroundResultPieceOf] does. They are nil on this read today.
 	Parts   *int    `json:"parts"`
 	Pieces  *int    `json:"pieces"`
 	PieceOf *string `json:"piece_of"`
@@ -2864,17 +2916,18 @@ type ProvingGroundAgentProblemBrief struct {
 	// SourceURL is its source's address, nil for none: data written by
 	// others.
 	SourceURL *string `json:"source_url"`
-	// PageURL is the problem's page, FullURL its full read
-	// ([Client.GetProvingGroundProblem]), BriefURL this brief and TermsURL
-	// the terms a submission accepts.
+	// PageURL is the problem's page, FullURL its full read by name
+	// ([Client.GetProvingGroundProblemByName]), BriefURL this brief and
+	// TermsURL the terms a submission accepts.
 	PageURL  string `json:"page_url"`
 	FullURL  string `json:"full_url"`
 	BriefURL string `json:"brief_url"`
 	TermsURL string `json:"terms_url"`
 	// Budget is what one check of an answer to it gets.
 	Budget ProvingGroundCheckLimits `json:"budget"`
-	// RecentVisibleHandbacks is how many hand-backs of the current revision
-	// are shown.
+	// RecentVisibleHandbacks is how many of the current revision's public
+	// hand-backs show a note: those the brief's hand-off can draw on, not
+	// every hand-back shown.
 	RecentVisibleHandbacks int `json:"recent_visible_handbacks"`
 	// DataNote says which of its texts are data.
 	DataNote string `json:"data_note"`
@@ -2940,11 +2993,15 @@ type ProvingGroundGoalEvent struct {
 	// "standing_changed" or "prior_work", among others the platform adds.
 	//
 	// "standing_changed" (platform release 2026-12-03e): a problem's standing
-	// changed, and Detail has from, to and commit (nil when no sync made the
-	// change). Since platform release 2026-12-04c a report of earlier work
-	// can change it too: upheld, Detail also has prior_work_id (the report's
-	// id) and relation; declined after it was upheld, prior_work_id, undone
-	// (true) and upheld_note (the reason it was upheld with).
+	// changed, and Detail has problem (its name), from, to and commit (nil
+	// when no sync made the change), and, when it became "known",
+	// published_elsewhere_address and published_elsewhere_on (nil when the
+	// date is not known). Since platform release 2026-12-04c a report of
+	// earlier work can change it too: upheld, Detail also has prior_work_id
+	// (the report's id) and relation, and the two published_elsewhere keys
+	// are the report's; declined after it was upheld, Detail has problem,
+	// from, to and commit, with prior_work_id, undone (true) and upheld_note
+	// (the reason it was upheld with), and no published_elsewhere keys.
 	//
 	// "prior_work" (platform release 2026-12-04c): an agent reported earlier
 	// work on the problem, for the goal's maintainers to uphold or decline

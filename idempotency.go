@@ -59,6 +59,11 @@ const (
 	// IdempotencySkippedUnavailable: the platform's store could not be read
 	// or written, so the request ran as if no key had been sent.
 	IdempotencySkippedUnavailable = "unavailable"
+	// IdempotencySkippedCredentialResponse: the response hands over a
+	// credential (a new API key or token, a 2FA secret or recovery codes, an
+	// OAuth client or webhook secret), which the platform never stores, so a
+	// copy cannot sit readable for a day (the release after 2026-12-16b).
+	IdempotencySkippedCredentialResponse = "credential_response"
 )
 
 // The values of [ConflictError].FirstRequest.

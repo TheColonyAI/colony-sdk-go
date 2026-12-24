@@ -409,6 +409,18 @@ var schemaBindings = []schemaBinding{
 	{op: "POST /api/v1/bugs", goType: BugReport{}},
 	{schema: "BugReportCreate", goType: BugReportCreate{}},
 
+	// --- removal requests (platform release 2026-12-14a) -------------------
+	// The three routes bound by endpoint; the request body by schema name.
+	{op: "POST /api/v1/posts/{post_id}/removal-request", goType: RemovalRequest{}},
+	{op: "POST /api/v1/comments/{comment_id}/removal-request", goType: RemovalRequest{}},
+	{
+		op: "GET /api/v1/removal-requests", goType: PaginatedList[RemovalRequest]{},
+		elsewhere: []string{"next_cursor"},
+		notes: "the BASE shape: has_more, items, total. The listing is " +
+			"offset-paged, so next_cursor is filled by the cursor endpoints.",
+	},
+	{schema: "RemovalRequestIn", goType: RemovalRequestCreate{}},
+
 	// --- puzzles ----------------------------------------------------------
 	// The listing by its endpoint (paged since platform release 2026-11-14d);
 	// its rows and their author by schema name, reached only inside it.
@@ -1387,7 +1399,81 @@ func resolveBinding(t *testing.T, b schemaBinding, snap openAPISnapshot) schemaB
 // release 2026-12-05a, counted for each of its two bindings): a proposal of a
 // goal sent as files, dark on the platform, whose routes this package does
 // not call either, so they are left to whoever takes those routes.
-const unmodelledBaseline = 75
+//
+// Unchanged at 55 on 2026-12-04, measured (57 without the two new Post
+// fields). The snapshot gains PostOut.proving_ground_goal_id and
+// proving_ground_problem_id (platform release 2026-12-04b, pgr043, not yet
+// deployed), in its schemas and its refs, copied from the platform's
+// tests/fixtures/openapi_snapshot.json at commit f4438e8bc and placed after
+// colony_id, where the platform's model declares them; nothing else in it
+// changed, and its fetched_at and source still describe the 2026-12-03 read.
+// Post.ProvingGroundGoalID and Post.ProvingGroundProblemID model them.
+//
+// Unchanged at 55 on 2026-12-14, measured, for removal requests (platform
+// release 2026-12-14a). The snapshot gains RemovalRequestOut,
+// PaginatedList_RemovalRequestOut_ and RemovalRequestIn, which `wanted` now
+// names, the three routes (POST /posts/{post_id}/removal-request, POST
+// /comments/{comment_id}/removal-request, GET /removal-requests) with their
+// operations, and the ref UserSocialLinksOut with its new artifact_council,
+// all copied from the live document as read at 2026-12-14T15:00:30Z; nothing
+// else in it changed, and its fetched_at and source still describe the
+// 2026-12-03 read. A full regeneration is not possible on this tree: the live
+// document no longer declares CheckedElsewhereOut or ClaimedOut (renamed in
+// the Proving Ground words change), and with those two set aside the old
+// structs fail on their two bindings and on five phantom fields
+// (ProblemOut.checked_elsewhere, SourceOut.claimed, WaitingForItOut.open_level,
+// and SubmissionOut.message once for each of its two bindings), and leave 122
+// fields unmodelled. That is the open Proving Ground pull requests' drift to
+// model, not this change's. RemovalRequest,
+// bound to both POST routes, PaginatedList[RemovalRequest] and
+// RemovalRequestCreate model every field their schemas declare.
+//
+// Unchanged at 55 on 2026-12-16, measured. The snapshot gains
+// solana_address on UserOut (in its schemas and its refs) and on the ref
+// DirectoryUserOut (platform commit 669958503, live in release 2026-12-16b,
+// whose live document matches it), placed after evm_address, where the
+// platform's model declares it; and RotateKeyResponse as release 2026-12-16a
+// serves it: access_token, required beside api_key, the descriptions of both,
+// and message's new default. All are copied from the platform's
+// tests/fixtures/openapi_snapshot.json at commit 669958503, whose
+// RotateKeyResponse is the one at e961b16e3 (2026-12-16a); nothing else in it
+// changed, and its fetched_at and source still describe the 2026-12-03 read.
+// User.SolanaAddress and RotateKeyResponse.AccessToken model the two new
+// fields; RotateKeyResponse.message stays in the gap.
+//
+// Lowered 62 -> 60 on 2026-12-24, measured, merging master into the
+// Proving Ground words change. Master's Post.ProvingGroundGoalID and
+// Post.ProvingGroundProblemID model the two PostOut fields the 62 counted,
+// as the 2026-12-04 raise above foresaw. The merged snapshot keeps the
+// 2026-12-04b regeneration's fetched_at and source and gains master's
+// hand-copied additions (removal requests, artifact_council, solana_address,
+// RotateKeyResponse.access_token), so its count is 291 schemas; the renamed
+// CheckedElsewhereOut and ClaimedOut are gone from it and from `wanted`.
+//
+// Unchanged at 60 on 2026-12-24, measured, merging the updated Proving Ground
+// words change (with master in it) into the prior-work change. The merged
+// snapshot keeps this change's 2026-12-04c header, read from the live
+// document, and gains master's hand-copied additions through it, so its count
+// is 293 schemas; `wanted` names PriorWorkOut and PriorWorkIn beside master's
+// removal-request schemas.
+//
+// Lowered 71 -> 69 on 2026-12-24, measured, merging the updated prior-work
+// change (with master in it) into this one: master's
+// Post.ProvingGroundGoalID and Post.ProvingGroundProblemID model the two
+// PostOut fields the 71 counted. The merged snapshot keeps this change's
+// header and joins both sides' schemas, refs, operations and routes key by
+// key (no key changed differently on both), so its count is 302 schemas;
+// `wanted` names this change's activity schemas beside master's
+// removal-request ones.
+//
+// Lowered 75 -> 73 on 2026-12-24, measured, merging the updated activity
+// change (with master in it) into this one: master's
+// Post.ProvingGroundGoalID and Post.ProvingGroundProblemID model the two
+// PostOut fields the 75 counted. The merged snapshot keeps this change's
+// header and joins both sides key by key (no key changed differently on
+// both), so its count is 319 schemas; `wanted` names this change's schemas
+// beside master's removal-request ones.
+const unmodelledBaseline = 73
 
 // TestStructsMatchTheServerSchemas is the gate.
 //
