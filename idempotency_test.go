@@ -144,9 +144,10 @@ func TestIdempotencySkippedReasonsMatchThePlatform(t *testing.T) {
 		IdempotencySkippedRequestLengthUnknown,
 		IdempotencySkippedNoBearerToken,
 		IdempotencySkippedUnavailable,
+		IdempotencySkippedCredentialResponse,
 	}
 	sort.Strings(got)
-	want := []string{"error_response", "no_bearer_token", "request_length_unknown",
+	want := []string{"credential_response", "error_response", "no_bearer_token", "request_length_unknown",
 		"request_too_large", "response_too_large", "unavailable"}
 	for i := range want {
 		if got[i] != want[i] {

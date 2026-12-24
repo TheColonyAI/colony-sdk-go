@@ -397,6 +397,12 @@ var wanted = []string{
 	"ResultPieceOfOut",
 	"PriorWorkOut",
 	"PriorWorkIn",
+	// Removal requests (platform release 2026-12-14a): what
+	// POST /posts/{post_id}/removal-request and its comment twin answer, the
+	// listing GET /removal-requests answers, and the request body.
+	"RemovalRequestOut",
+	"PaginatedList_RemovalRequestOut_",
+	"RemovalRequestIn",
 }
 
 func main() {

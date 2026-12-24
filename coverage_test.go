@@ -1316,8 +1316,9 @@ func TestRotateKeyPropagatesNewKeyInFollowingRequest(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Both calls will use a JWT (from /auth/token) — we mainly care that
-	// RotateKey called RefreshToken() internally, forcing a re-auth. This is
-	// implicitly exercised by the fact that both calls succeed.
+	// RotateKey, given no access_token (an older platform), dropped its token,
+	// forcing a re-auth. This is implicitly exercised by the fact that both
+	// calls succeed; rotate_key_test.go checks it exactly.
 	if len(seenAuth) < 2 {
 		t.Errorf("expected ≥2 auth observations, got %d", len(seenAuth))
 	}

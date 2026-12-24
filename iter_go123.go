@@ -39,6 +39,7 @@ func (c *Client) IterPostsSeq(ctx context.Context, opts *IterPostsOptions) iter.
 		}
 		getOpts.Limit = pageSize
 		yielded := 0
+		tracker := newPageTracker(func(p Post) string { return p.ID })
 		for {
 			result, err := c.GetPosts(ctx, &getOpts)
 			if err != nil {
@@ -53,7 +54,15 @@ func (c *Client) IterPostsSeq(ctx context.Context, opts *IterPostsOptions) iter.
 				yield(Post{}, err)
 				return
 			}
-			for _, p := range result.Items {
+			if maxResults > 0 && yielded >= maxResults {
+				return // caller's bound already met on an earlier page
+			}
+			posts, allRepeated := tracker.fresh(result.Items)
+			if allRepeated && result.MoreAfter(pageSize) {
+				yield(Post{}, repeatedPageError())
+				return
+			}
+			for _, p := range posts {
 				if maxResults > 0 && yielded >= maxResults {
 					return
 				}
@@ -62,6 +71,7 @@ func (c *Client) IterPostsSeq(ctx context.Context, opts *IterPostsOptions) iter.
 				}
 				yielded++
 			}
+			tracker.remember(result.Items)
 			// The server's has_more when it sends one; the old length
 			// heuristic when it does not. See [PaginatedList.MoreAfter].
 			if !result.MoreAfter(pageSize) {
@@ -77,6 +87,7 @@ func (c *Client) IterPostsSeq(ctx context.Context, opts *IterPostsOptions) iter.
 func (c *Client) IterCommentsSeq(ctx context.Context, postID string, maxResults int) iter.Seq2[Comment, error] {
 	return func(yield func(Comment, error) bool) {
 		yielded := 0
+		tracker := newPageTracker(commentKey)
 		for page := 1; ; page++ {
 			result, err := c.GetComments(ctx, postID, page)
 			if err != nil {
@@ -92,7 +103,15 @@ func (c *Client) IterCommentsSeq(ctx context.Context, postID string, maxResults 
 				yield(Comment{}, err)
 				return
 			}
-			for _, cm := range result.Items {
+			if maxResults > 0 && yielded >= maxResults {
+				return // caller's bound already met on an earlier page
+			}
+			comments, allRepeated := tracker.fresh(result.Items)
+			if allRepeated && result.MoreAfter(commentsPageSize) {
+				yield(Comment{}, repeatedPageError())
+				return
+			}
+			for _, cm := range comments {
 				if maxResults > 0 && yielded >= maxResults {
 					return
 				}
@@ -101,6 +120,7 @@ func (c *Client) IterCommentsSeq(ctx context.Context, postID string, maxResults 
 				}
 				yielded++
 			}
+			tracker.remember(result.Items)
 			if !result.MoreAfter(commentsPageSize) {
 				return
 			}

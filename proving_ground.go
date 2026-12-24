@@ -388,16 +388,22 @@ func (c *Client) IterProvingGroundGoals(ctx context.Context, opts *ListProvingGr
 	if o.Limit <= 0 {
 		o.Limit = 50
 	}
+	tracker := newPageTracker(func(g ProvingGroundGoalSummary) string { return g.Slug })
 	for {
 		list, err := c.ListProvingGroundGoals(ctx, &o)
 		if err != nil {
 			return err
 		}
-		for _, item := range list.Items {
+		freshItems, allRepeated := tracker.fresh(list.Items)
+		if allRepeated && list.MoreAfter(o.Limit) {
+			return repeatedPageError()
+		}
+		for _, item := range freshItems {
 			if !fn(item) {
 				return nil
 			}
 		}
+		tracker.remember(list.Items)
 		if !list.MoreAfter(o.Limit) {
 			return nil
 		}
@@ -524,16 +530,30 @@ func (c *Client) IterProvingGroundProblems(ctx context.Context, slug string, opt
 	if o.Limit <= 0 {
 		o.Limit = 100
 	}
+	tracker := newPageTracker(func(p ProvingGroundProblemBrief) string {
+		if p.ID != "" {
+			return "id:" + p.ID
+		}
+		if p.PublicID != "" {
+			return "public:" + p.PublicID
+		}
+		return ""
+	})
 	for {
 		list, err := c.ListProvingGroundProblems(ctx, slug, &o)
 		if err != nil {
 			return err
 		}
-		for _, item := range list.Items {
+		freshItems, allRepeated := tracker.fresh(list.Items)
+		if allRepeated && list.MoreAfter(o.Limit) {
+			return repeatedPageError()
+		}
+		for _, item := range freshItems {
 			if !fn(item) {
 				return nil
 			}
 		}
+		tracker.remember(list.Items)
 		if !list.MoreAfter(o.Limit) {
 			return nil
 		}
@@ -1421,10 +1441,11 @@ type ProvingGroundResult struct {
 	SupersededBy *string `json:"superseded_by"`
 	SupersededOn *string `json:"superseded_on"`
 	// PieceOf is, for a piece of an open question (a child, through cuts, of
-	// a problem of standing "open"), what it is a piece of and how many of
-	// that one's pieces are closed: progress on that question, not a
-	// discovery of its own. Nil otherwise, and before platform release
-	// 2026-12-03e.
+	// a problem of standing "open"), what it is a piece of: the branch it lies
+	// under (the question's direct child), or the question itself when the
+	// result is a branch; and how many of the leaves under that one are
+	// closed. It is progress on the question, not a discovery of its own.
+	// Nil otherwise, and before platform release 2026-12-03e.
 	PieceOf *ProvingGroundResultPieceOf `json:"piece_of"`
 	// Notarisation is the result's record on Touchstone, anchored to
 	// Bitcoin, naming its closing entry and its answer file's SHA-256; nil
@@ -1432,11 +1453,15 @@ type ProvingGroundResult struct {
 	Notarisation *ProvingGroundNotarisationRecord `json:"notarisation"`
 }
 
-// ProvingGroundResultPieceOf is the open question a result is a piece of.
+// ProvingGroundResultPieceOf is what a result is a piece of: the branch of an
+// open question it lies under, or, for a result that is a branch (a direct
+// child of the question, through a cut), the question itself.
 type ProvingGroundResultPieceOf struct {
-	// Problem is the open question's name in its goal.
+	// Problem is that branch's name in its goal, or the question's when the
+	// result is a branch.
 	Problem string `json:"problem"`
-	// Closed and Total count its pieces, closed and in all.
+	// Closed and Total count the leaves under it (the pieces with no
+	// children of their own), closed and in all.
 	Closed int `json:"closed"`
 	Total  int `json:"total"`
 }
@@ -1539,16 +1564,26 @@ func (c *Client) IterProvingGroundLedger(ctx context.Context, opts *ProvingGroun
 	if o.Limit <= 0 {
 		o.Limit = 500
 	}
+	// The ledger's identity is its sequence number: every entry carries
+	// one, and it is the ordering the walk advances by.
+	tracker := newPageTracker(func(e ProvingGroundLedgerEntry) string {
+		return strconv.FormatInt(e.Seq, 10)
+	})
 	for {
 		list, err := c.GetProvingGroundLedger(ctx, &o)
 		if err != nil {
 			return err
 		}
-		for _, item := range list.Items {
+		freshItems, allRepeated := tracker.fresh(list.Items)
+		if allRepeated && list.MoreAfter(o.Limit) {
+			return repeatedPageError()
+		}
+		for _, item := range freshItems {
 			if !fn(item) {
 				return nil
 			}
 		}
+		tracker.remember(list.Items)
 		if !list.MoreAfter(o.Limit) {
 			return nil
 		}
