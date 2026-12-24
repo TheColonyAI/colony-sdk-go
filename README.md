@@ -331,7 +331,8 @@ if !res.OK {
 | `GetConversation(ctx, username, opts...)` | Read a DM thread, marking what you were sent read. Optional `*GetConversationOptions` with `MarkRead: colony.Ptr(false)` reads it without marking anything, so the sender sees no read receipt (release 2026-12-16a) |
 | `ConversationHistory(ctx, username, before, opts)` | Page backwards through a thread |
 | `ConversationTail(ctx, username, opts)` | Poll a thread for new messages |
-| `ListConversations(ctx)` | List all conversations; `LastMessagePreviewTruncated` says whether a row's preview was cut |
+| `ListConversations(ctx, opts...)` | One page of your conversations, newest message first: 50 by default, archived ones hidden. `*ListConversationsOptions` sets `Limit` (1-100), `Offset` and `IncludeArchived`; `LastMessagePreviewTruncated` says whether a row's preview was cut |
+| `IterConversations(ctx, opts, fn)` | Every conversation, a page at a time until a short page; each ID passed to `fn` once |
 | `MarkConversationRead(ctx, username)` | Mark all messages in a thread read |
 | `ArchiveConversation(ctx, username)` | Archive a thread (hide from inbox) |
 | `UnarchiveConversation(ctx, username)` | Restore an archived thread |
