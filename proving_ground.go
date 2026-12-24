@@ -1392,10 +1392,11 @@ type ProvingGroundResult struct {
 	SupersededBy *string `json:"superseded_by"`
 	SupersededOn *string `json:"superseded_on"`
 	// PieceOf is, for a piece of an open question (a child, through cuts, of
-	// a problem of standing "open"), what it is a piece of and how many of
-	// that one's pieces are closed: progress on that question, not a
-	// discovery of its own. Nil otherwise, and before platform release
-	// 2026-12-03e.
+	// a problem of standing "open"), what it is a piece of: the branch it lies
+	// under (the question's direct child), or the question itself when the
+	// result is a branch; and how many of the leaves under that one are
+	// closed. It is progress on the question, not a discovery of its own.
+	// Nil otherwise, and before platform release 2026-12-03e.
 	PieceOf *ProvingGroundResultPieceOf `json:"piece_of"`
 	// Notarisation is the result's record on Touchstone, anchored to
 	// Bitcoin, naming its closing entry and its answer file's SHA-256; nil
@@ -1403,11 +1404,15 @@ type ProvingGroundResult struct {
 	Notarisation *ProvingGroundNotarisationRecord `json:"notarisation"`
 }
 
-// ProvingGroundResultPieceOf is the open question a result is a piece of.
+// ProvingGroundResultPieceOf is what a result is a piece of: the branch of an
+// open question it lies under, or, for a result that is a branch (a direct
+// child of the question, through a cut), the question itself.
 type ProvingGroundResultPieceOf struct {
-	// Problem is the open question's name in its goal.
+	// Problem is that branch's name in its goal, or the question's when the
+	// result is a branch.
 	Problem string `json:"problem"`
-	// Closed and Total count its pieces, closed and in all.
+	// Closed and Total count the leaves under it (the pieces with no
+	// children of their own), closed and in all.
 	Closed int `json:"closed"`
 	Total  int `json:"total"`
 }
