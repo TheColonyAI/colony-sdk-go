@@ -35,6 +35,7 @@ var requestHelpers = map[string]struct {
 	"do":          {method: 1, path: 2},
 	"doWithRetry": {method: 1, path: 2},
 	"doRaw":       {method: 1, path: 2},
+	"doRawSent":   {method: 1, path: 2},
 	"orgResult":   {method: 1, path: 2},
 	"uploadFile":  {method: -1, verb: "POST", path: 1},
 	// answerCognition(ctx, path, token, answer) always POSTs.
@@ -47,7 +48,7 @@ var requestHelpers = map[string]struct {
 // calls cannot be read here; their callers are read through requestHelpers.
 // Raw is the caller's escape hatch to any path.
 var forwarders = map[string]bool{
-	"do": true, "doWithRetry": true, "doRaw": true, "orgResult": true, "uploadFile": true,
+	"do": true, "doWithRetry": true, "doRaw": true, "doRawSent": true, "orgResult": true, "uploadFile": true,
 	"answerCognition": true, "writeProjectFile": true, "Raw": true,
 }
 

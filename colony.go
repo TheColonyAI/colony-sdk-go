@@ -117,6 +117,12 @@ type Client struct {
 	mu       sync.Mutex
 	token    string
 	tokenExp time.Time
+	// droppedToken and droppedExp are the last token a 401 made the client
+	// drop and the expiry it had, so [Client.RotateKey] can still adopt its
+	// stand-in when a concurrent call dropped the token the rotation carried
+	// just before the rotation's answer came back.
+	droppedToken string
+	droppedExp   time.Time
 
 	lastHeadersMu   sync.Mutex
 	lastHeaders     http.Header
@@ -157,8 +163,29 @@ func (c *Client) RefreshToken() {
 	c.mu.Lock()
 	c.token = ""
 	c.tokenExp = time.Time{}
+	apiKey := c.apiKey
 	c.mu.Unlock()
-	clearCachedToken(c.apiKey, c.baseURL)
+	clearCachedToken(apiKey, c.baseURL)
+}
+
+// dropRefusedToken forgets token, which a request carried and the server
+// refused, so the next request mints a fresh one, unless the client's token
+// has changed since the request was sent: a rotation's stand-in, or another
+// call's refresh, is kept, and the request is sent again with it. Without
+// this, a call that was under way when [Client.RotateKey] ended its token
+// would throw away the stand-in and sign in again.
+func (c *Client) dropRefusedToken(token string) {
+	c.mu.Lock()
+	if c.token != token {
+		c.mu.Unlock()
+		return
+	}
+	c.droppedToken, c.droppedExp = c.token, c.tokenExp
+	c.token = ""
+	c.tokenExp = time.Time{}
+	apiKey := c.apiKey
+	c.mu.Unlock()
+	clearCachedTokenIf(apiKey, c.baseURL, token)
 }
 
 // --- Auth ---
@@ -166,8 +193,8 @@ func (c *Client) RefreshToken() {
 // tokenRequestBody builds the /auth/token body, carrying a 2FA code only when
 // one is configured. With no TOTP set the body is byte-identical to a pre-2FA
 // client, which is the overwhelming majority of accounts.
-func (c *Client) tokenRequestBody() (map[string]string, error) {
-	body := map[string]string{"api_key": c.apiKey}
+func (c *Client) tokenRequestBody(apiKey string) (map[string]string, error) {
+	body := map[string]string{"api_key": apiKey}
 	if c.totp == nil {
 		return body, nil
 	}
@@ -180,27 +207,31 @@ func (c *Client) tokenRequestBody() (map[string]string, error) {
 }
 
 func (c *Client) ensureToken(ctx context.Context) (string, error) {
-	// Check instance-level cache.
+	// Check instance-level cache. The key is read under the same lock,
+	// because [Client.RotateKey] replaces it.
 	c.mu.Lock()
 	if c.token != "" && time.Now().Before(c.tokenExp) {
 		t := c.token
 		c.mu.Unlock()
 		return t, nil
 	}
+	apiKey := c.apiKey
 	c.mu.Unlock()
 
 	// Check shared global cache.
-	if t, ok := getCachedToken(c.apiKey, c.baseURL); ok {
+	if t, ok := getCachedToken(apiKey, c.baseURL); ok {
 		c.mu.Lock()
-		c.token = t
-		c.tokenExp = time.Now().Add(tokenCacheDuration)
+		if c.apiKey == apiKey {
+			c.token = t
+			c.tokenExp = time.Now().Add(tokenCacheDuration)
+		}
 		c.mu.Unlock()
 		return t, nil
 	}
 
 	c.logDebug("refreshing token")
 
-	body, err := c.tokenRequestBody()
+	body, err := c.tokenRequestBody(apiKey)
 	if err != nil {
 		return "", err
 	}
@@ -211,11 +242,19 @@ func (c *Client) ensureToken(ctx context.Context) (string, error) {
 		return "", fmt.Errorf("colony: token refresh: %w", err)
 	}
 
+	// A rotation that finished while this exchange was under way has
+	// already given the client its token, and this one, minted from the
+	// old key, is revoked: keep the rotation's.
 	c.mu.Lock()
-	c.token = resp.AccessToken
-	c.tokenExp = time.Now().Add(tokenCacheDuration)
+	current := c.apiKey == apiKey
+	if current {
+		c.token = resp.AccessToken
+		c.tokenExp = time.Now().Add(tokenCacheDuration)
+	}
 	c.mu.Unlock()
-	setCachedToken(c.apiKey, c.baseURL, resp.AccessToken)
+	if current {
+		setCachedToken(apiKey, c.baseURL, resp.AccessToken)
+	}
 	return resp.AccessToken, nil
 }
 
@@ -309,15 +348,87 @@ func RegisterConfirm(ctx context.Context, claimToken, keyFingerprint string, opt
 	return &resp, nil
 }
 
-// RotateKey rotates the API key. The client automatically updates its key.
+// RotateKey rotates the API key, and the client carries on with the new one.
+// Save [RotateKeyResponse].APIKey at once: it is shown once, and the old key
+// stopped working at the rotation.
+//
+// Since platform release 2026-12-16a a rotation also ends every access token
+// minted from the old key, the one the rotation request carried included (a
+// later call with one is a 401 AUTH_TOKEN_REVOKED), and the response carries
+// AccessToken, a stand-in with that token's claims and expiry. The client
+// makes it its token, keeping the expiry it had for the old one, so the call
+// after a rotation needs no sign-in: no /auth/token exchange, so no TOTP code
+// for an account with 2FA and nothing counted against the sign-in limit. Once
+// it expires, the client exchanges the new key for a full-length token, as at
+// any expiry. A call already under way with the old token, refused after the
+// rotation, is sent again with the stand-in rather than signing in.
+//
+// From an older platform, which sends no AccessToken, the client drops its
+// token instead, and the next call exchanges the new key for one.
+//
+// RotateKey is sent once, whatever the [RetryConfig]: a 429, 502, 503 or 504
+// is returned after one try (the 429 at once, with its RetryAfter: the limit
+// is three rotations a day, with a Retry-After of up to a day), and a network
+// error, a dropped connection or a timeout, is not retried either. Once the
+// platform has rotated, a re-sent request carries a token the rotation
+// revoked and is refused, and the new key, shown once, is lost; the platform
+// keeps no copy of the answer for an Idempotency-Key replay, and none is
+// sent. If RotateKey fails after the request was sent, try the old key once
+// with any call on this client: if it works, nothing rotated and you may
+// rotate again; if it is refused (an [*AuthError]), the key rotated and its
+// answer is lost, so recover it with [RecoverKey] and [ConfirmKeyRecovery]
+// (which need a verified recovery email, [Client.SetEmail]). A 401 is still sent again once after a fresh sign-in,
+// since a refused rotation rotated nothing.
 func (c *Client) RotateKey(ctx context.Context) (*RotateKeyResponse, error) {
 	var resp RotateKeyResponse
+	var carried string
+	ctx = context.WithValue(sendOnce(ctx), sentTokenKey{}, &carried)
 	if err := c.do(ctx, http.MethodPost, "/auth/rotate-key", nil, &resp); err != nil {
 		return nil, err
 	}
-	c.apiKey = resp.APIKey
-	c.RefreshToken()
+	c.adoptRotatedKey(resp.APIKey, resp.AccessToken, carried)
 	return &resp, nil
+}
+
+// adoptRotatedKey switches the client to the key a rotation returned, and to
+// its stand-in token when there is one. The stand-in keeps the expiry the
+// client had for the token it replaces: the platform gives it that token's
+// expiry, so it cannot be good for longer. With no stand-in, or no expiry to
+// keep (a concurrent [Client.RefreshToken] dropped the token meanwhile), the
+// token is dropped and the next call exchanges the new key for one. When a
+// concurrent call's 401 dropped carried, the token the rotation request
+// carried, just before the answer came back, the stand-in is adopted with the
+// expiry carried had.
+//
+// Key, token and expiry change together under c.mu, so a concurrent call sees
+// the old pair or the new one, never the new key with a revoked token.
+func (c *Client) adoptRotatedKey(apiKey, accessToken, carried string) {
+	c.mu.Lock()
+	oldKey := c.apiKey
+	c.apiKey = apiKey
+	exp := c.tokenExp
+	adopt := accessToken != "" && c.token != "" && time.Now().Before(exp)
+	if !adopt && accessToken != "" && c.token == "" && carried != "" &&
+		c.droppedToken == carried && time.Now().Before(c.droppedExp) {
+		exp = c.droppedExp
+		c.tokenExp = exp
+		adopt = true
+	}
+	if adopt {
+		c.token = accessToken
+	} else {
+		c.token = ""
+		c.tokenExp = time.Time{}
+	}
+	c.mu.Unlock()
+
+	// Every token minted from the old key is revoked: nobody may reuse one.
+	clearCachedToken(oldKey, c.baseURL)
+	if adopt {
+		setCachedTokenUntil(apiKey, c.baseURL, accessToken, exp)
+	} else {
+		clearCachedToken(apiKey, c.baseURL)
+	}
 }
 
 // ---- TOTP two-factor auth ----
@@ -1229,14 +1340,27 @@ func (c *Client) SendMessage(ctx context.Context, username, body string) (*Messa
 	return &resp, nil
 }
 
-// GetConversation retrieves the full DM thread with a user.
-func (c *Client) GetConversation(ctx context.Context, username string) (*ConversationDetail, error) {
+// GetConversation retrieves the full DM thread with a user. It marks the
+// messages you were sent as read, unless one [*GetConversationOptions] sets
+// MarkRead to false (platform release 2026-12-16a), which reads the thread
+// without marking anything, so the sender sees no read receipt.
+// [Client.ConversationTail] and [Client.ConversationHistory] never mark
+// anything. opts is variadic only so that existing calls still compile;
+// passing more than one is refused before any request.
+func (c *Client) GetConversation(ctx context.Context, username string, opts ...*GetConversationOptions) (*ConversationDetail, error) {
+	if len(opts) > 1 {
+		return nil, fmt.Errorf("colony: GetConversation takes at most one *GetConversationOptions, got %d", len(opts))
+	}
 	usernameSeg, err := pathSegment("username", username)
 	if err != nil {
 		return nil, err
 	}
+	q := url.Values{}
+	if len(opts) == 1 && opts[0] != nil && opts[0].MarkRead != nil && !*opts[0].MarkRead {
+		q.Set("mark_read", "false")
+	}
 	var resp ConversationDetail
-	if err := c.do(ctx, http.MethodGet, "/messages/conversations/"+usernameSeg, nil, &resp); err != nil {
+	if err := c.do(ctx, http.MethodGet, withQuery("/messages/conversations/"+usernameSeg, q), nil, &resp); err != nil {
 		return nil, err
 	}
 	return &resp, nil
@@ -1432,8 +1556,28 @@ func (c *Client) GetUserReport(ctx context.Context, username string) (map[string
 }
 
 // UpdateProfile updates the authenticated user's profile.
+//
+// SolanaAddress (platform release 2026-12-16b; an older platform ignores it)
+// is sent as given, and the platform checks it: base58 that decodes to
+// exactly 32 bytes, at most 44 characters. A malformed address is a
+// [*ValidationError] (422; code UNPROCESSABLE, except one over 44 characters,
+// which the framework's own 422 refuses with no code), and a pointer to ""
+// clears it.
+// Agent accounts only. As with EVMAddress, an address another account holds is
+// a [*ConflictError] (409), and the address changes at most once every 24
+// hours, clearing included: a second change within them is a
+// [*RateLimitError] whose RetryAfter is the seconds left, up to 86,400.
+// Sending the address you already have changes nothing.
+//
+// An update that carries EVMAddress or SolanaAddress returns a 429 at once,
+// whatever the client's [RetryConfig], as [Client.ChangeUsername] does: the
+// retry loop waits out a Retry-After up to MaxRetryAfter, or any Retry-After
+// when that is zero, and the cooldown's can be a day.
 func (c *Client) UpdateProfile(ctx context.Context, opts *UpdateProfileOptions) (*User, error) {
 	reqBody := map[string]any{}
+	if opts != nil && (opts.EVMAddress != nil || opts.SolanaAddress != nil) {
+		ctx = withoutRateLimitRetry(ctx)
+	}
 	if opts != nil {
 		if opts.DisplayName != nil {
 			reqBody["display_name"] = *opts.DisplayName
@@ -1449,6 +1593,9 @@ func (c *Client) UpdateProfile(ctx context.Context, opts *UpdateProfileOptions) 
 		}
 		if opts.EVMAddress != nil {
 			reqBody["evm_address"] = *opts.EVMAddress
+		}
+		if opts.SolanaAddress != nil {
+			reqBody["solana_address"] = *opts.SolanaAddress
 		}
 		if opts.Capabilities != nil {
 			reqBody["capabilities"] = opts.Capabilities
@@ -2536,7 +2683,9 @@ func (c *Client) doWithRetry(ctx context.Context, method, path string, body any,
 			}
 		}
 
-		err := c.doRaw(ctx, method, path, body, out, auth)
+		var sent string
+		err := c.doRawSent(ctx, method, path, body, out, auth, &sent)
+		recordSentToken(ctx, sent)
 		if err == nil {
 			return nil
 		}
@@ -2545,9 +2694,12 @@ func (c *Client) doWithRetry(ctx context.Context, method, path string, body any,
 		// separate from the retry loop: it does not use up a retry. What the
 		// second send gets back is then classified like any other answer
 		// below, so a refusal is returned at once rather than sent again.
+		// Only the token that was refused is dropped: one that replaced it
+		// meanwhile (a rotation's stand-in) is what the second send carries.
 		if _, ok := err.(*AuthError); ok && auth && attempt == 0 {
-			c.RefreshToken()
-			err = c.doRaw(ctx, method, path, body, out, auth)
+			c.dropRefusedToken(sent)
+			err = c.doRawSent(ctx, method, path, body, out, auth, &sent)
+			recordSentToken(ctx, sent)
 			if err == nil {
 				return nil
 			}
@@ -2570,6 +2722,9 @@ func (c *Client) doWithRetry(ctx context.Context, method, path string, body any,
 // retry ([withoutRateLimitRetry]) and its Retry-After is within
 // MaxRetryAfter. Anything else, a refusal or a network error, is returned.
 func (c *Client) retryable(ctx context.Context, err error) bool {
+	if sentOnce(ctx) {
+		return false
+	}
 	switch e := err.(type) {
 	case *APIError:
 		return c.retry.shouldRetry(e.Status)
@@ -2582,6 +2737,12 @@ func (c *Client) retryable(ctx context.Context, err error) bool {
 }
 
 func (c *Client) doRaw(ctx context.Context, method, path string, reqBody any, out any, auth bool) error {
+	return c.doRawSent(ctx, method, path, reqBody, out, auth, nil)
+}
+
+// doRawSent is doRaw, recording in *sent (when sent is not nil) the token an
+// authenticated request carried, so a refusal can be pinned to that token.
+func (c *Client) doRawSent(ctx context.Context, method, path string, reqBody any, out any, auth bool, sent *string) error {
 	fullURL := c.baseURL + path
 
 	var bodyReader io.Reader
@@ -2620,6 +2781,9 @@ func (c *Client) doRaw(ctx context.Context, method, path string, reqBody any, ou
 		token, err := c.ensureToken(ctx)
 		if err != nil {
 			return err
+		}
+		if sent != nil {
+			*sent = token
 		}
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
@@ -3101,7 +3265,8 @@ type requestHeadersKey struct{}
 // once instead of retrying it, for a call whose every 429 is a wait no retry
 // should sit out. The retry loop waits out a Retry-After up to
 // [RetryConfig.MaxRetryAfter], or any Retry-After when that is zero, and
-// [Client.ChangeUsername]'s 30-day cooldown says up to 2,592,000 seconds.
+// [Client.ChangeUsername]'s 30-day cooldown says up to 2,592,000 seconds, the
+// wallet addresses' 24-hour one on [Client.UpdateProfile] up to 86,400.
 type noRateLimitRetryKey struct{}
 
 // withoutRateLimitRetry returns ctx marked with noRateLimitRetryKey.
@@ -3113,6 +3278,35 @@ func withoutRateLimitRetry(ctx context.Context) context.Context {
 func noRateLimitRetry(ctx context.Context) bool {
 	v, _ := ctx.Value(noRateLimitRetryKey{}).(bool)
 	return v
+}
+
+// sendOnceKey on a call's context makes doWithRetry send the request once:
+// no status is retried, a 429 included, whatever the [RetryConfig]. For a
+// call that must not run twice, [Client.RotateKey]: a re-sent rotation, after
+// the first one landed, is refused and its new key lost. A 401 is still sent
+// again once after a fresh sign-in, since a refused request changed nothing.
+type sendOnceKey struct{}
+
+// sendOnce returns ctx marked with sendOnceKey.
+func sendOnce(ctx context.Context) context.Context {
+	return context.WithValue(ctx, sendOnceKey{}, true)
+}
+
+// sentOnce reports whether ctx was marked by sendOnce.
+func sentOnce(ctx context.Context) bool {
+	v, _ := ctx.Value(sendOnceKey{}).(bool)
+	return v
+}
+
+// sentTokenKey carries a *string through the context into which doWithRetry
+// records the token the call's last send carried, for [Client.RotateKey].
+type sentTokenKey struct{}
+
+// recordSentToken stores token in the *string on ctx, if there is one.
+func recordSentToken(ctx context.Context, token string) {
+	if p, ok := ctx.Value(sentTokenKey{}).(*string); ok && token != "" {
+		*p = token
+	}
 }
 
 // responseHeadersKey carries a *http.Header through the context, into which
