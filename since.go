@@ -39,7 +39,7 @@ type SinceResult struct {
 	// GroupMessages are the messages others sent in the groups you are a
 	// member of (a pending invitation contributes none). Each names its
 	// group in ConversationID: reply with [Client.SendGroupMessage] to that
-	// id. Needs a platform release newer than 2026-12-22a: an older one
+	// id. Needs platform release 2026-12-22b or later: an older one
 	// sends 1:1 messages only, and this is nil.
 	GroupMessages []Message `json:"group_messages"`
 	// Posts are new posts in the colonies you are a member of.

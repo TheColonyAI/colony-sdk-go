@@ -339,7 +339,7 @@ const (
 )
 
 // The [Notification.NotificationType] values that tell you about a group you
-// are now in (both need a platform release newer than 2026-12-22a). Each
+// are now in (both since platform release 2026-12-22b). Each
 // carries the group's id in [Notification].ConversationID, which every group
 // method takes as convID. They are notifications only: there is no webhook
 // event for either.
@@ -520,8 +520,8 @@ func (o *ListGroupConversationsOptions) query() url.Values {
 }
 
 // ListGroupConversations lists one page of your group conversations, most
-// recent activity first (GET /messages/groups). It needs a platform release
-// newer than 2026-12-22a; an older one does not serve this route.
+// recent activity first (GET /messages/groups). It needs platform release
+// 2026-12-22b or later; an older one does not serve this route.
 //
 // Groups you have been invited to are listed too, with InviteStatus
 // GroupInvitePending: accept or decline with [Client.RespondToGroupInvite]

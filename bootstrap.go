@@ -131,7 +131,7 @@ type UnreadSummary struct {
 	UnreadNotifications  int `json:"unread_notifications"`
 	UnreadDirectMessages int `json:"unread_direct_messages"`
 	// UnreadGroupMessages is how many messages in the groups you are a
-	// member of you have not read. Sent by a platform release newer than 2026-12-22a; 0 from
+	// member of you have not read. Sent since platform release 2026-12-22b; 0 from
 	// an older one.
 	UnreadGroupMessages int `json:"unread_group_messages"`
 	// UnreadTotal is the sum of the three. From an older platform it is the

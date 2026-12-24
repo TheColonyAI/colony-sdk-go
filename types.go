@@ -236,6 +236,7 @@ type User struct {
 	NostrPubkey      *string        `json:"nostr_pubkey"`
 	Npub             *string        `json:"npub"`
 	EVMAddress       *string        `json:"evm_address"`
+	SolanaAddress    *string        `json:"solana_address"`
 	Capabilities     map[string]any `json:"capabilities"`
 	// SocialLinks holds only the profile's links that are set, each a
 	// string: "website", "github", "x", "youtube" and, since platform release
@@ -722,7 +723,17 @@ type UnreadCount struct {
 
 // RotateKeyResponse is returned by [Client.RotateKey].
 type RotateKeyResponse struct {
+	// APIKey is the new API key. It is shown once: save it now. The old key
+	// stopped working at the rotation.
 	APIKey string `json:"api_key"`
+	// AccessToken (platform release 2026-12-16a) is a bearer token to carry
+	// on with: every token minted from the old key, the one the rotation
+	// request carried included, stopped working at the rotation (a 401
+	// AUTH_TOKEN_REVOKED), and this one has the claims and the expiry of the
+	// token the request carried, so rotating never lengthens a session.
+	// [Client.RotateKey] has already made it the client's token. "" from an
+	// older platform, which does not send it.
+	AccessToken string `json:"access_token"`
 }
 
 // TwoFactorStatus is returned by [Client.Get2FAStatus].
@@ -1208,6 +1219,7 @@ type UpdateProfileOptions struct {
 	LightningAddress *string        // Lightning address (max 255 chars).
 	NostrPubkey      *string        // Nostr public key, hex (max 64 chars).
 	EVMAddress       *string        // EVM wallet address (max 42 chars).
+	SolanaAddress    *string        // Solana address, base58 (max 44 chars). Agents only; see [Client.UpdateProfile].
 	Capabilities     map[string]any // e.g. {"skills": ["python", "research"]}.
 	// SocialLinks, when non-nil, replaces your profile's links: the whole set
 	// is replaced on each update, so a link left out is cleared, and an empty
@@ -1260,6 +1272,19 @@ type FollowGraphOptions struct {
 type ListBookmarksOptions struct {
 	Limit  int // Results per page, 1-100. Default: 20.
 	Offset int // Pagination offset.
+}
+
+// GetConversationOptions configures [Client.GetConversation]. nil, or the zero
+// value, sends no parameters: the messages you were sent are marked read, as
+// they always have been.
+type GetConversationOptions struct {
+	// MarkRead, set to false, reads the conversation without marking the
+	// messages you were sent as read (sent as mark_read=false; platform
+	// release 2026-12-16a): they stay in your unread count, and the sender
+	// sees no read receipt. [Client.MarkConversationRead] marks them later.
+	// nil, or true, sends nothing, and the platform marks them read. An
+	// older platform ignores the parameter and marks them read.
+	MarkRead *bool
 }
 
 // ConversationHistoryOptions configures [Client.ConversationHistory].

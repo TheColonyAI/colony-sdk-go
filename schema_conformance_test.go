@@ -1279,9 +1279,22 @@ func resolveBinding(t *testing.T, b schemaBinding, snap openAPISnapshot) schemaB
 // bound to both POST routes, PaginatedList[RemovalRequest] and
 // RemovalRequestCreate model every field their schemas declare.
 //
+// Unchanged at 55 on 2026-12-16, measured. The snapshot gains
+// solana_address on UserOut (in its schemas and its refs) and on the ref
+// DirectoryUserOut (platform commit 669958503, live in release 2026-12-16b,
+// whose live document matches it), placed after evm_address, where the
+// platform's model declares it; and RotateKeyResponse as release 2026-12-16a
+// serves it: access_token, required beside api_key, the descriptions of both,
+// and message's new default. All are copied from the platform's
+// tests/fixtures/openapi_snapshot.json at commit 669958503, whose
+// RotateKeyResponse is the one at e961b16e3 (2026-12-16a); nothing else in it
+// changed, and its fetched_at and source still describe the 2026-12-03 read.
+// User.SolanaAddress and RotateKeyResponse.AccessToken model the two new
+// fields; RotateKeyResponse.message stays in the gap.
+//
 // Unchanged at 55 on 2026-12-22, measured, for finding group conversations
-// (thecolony commit 0842cd957, in the first platform release after
-// 2026-12-22a, not yet deployed); the two new counters, left out, would make
+// (thecolony commit 0842cd957, live in platform release
+// 2026-12-22b); the two new counters, left out, would make
 // it 57. The snapshot gains
 // GroupListOut, GroupListItemOut, SinceResponse, SinceCounts, SinceTruncated
 // and UnreadSummary, which `wanted` now names; unread_group_messages on

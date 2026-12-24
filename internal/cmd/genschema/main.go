@@ -396,7 +396,7 @@ var wanted = []string{
 	"RemovalRequestOut",
 	"PaginatedList_RemovalRequestOut_",
 	"RemovalRequestIn",
-	// Finding group conversations (the platform release after 2026-12-22a,
+	// Finding group conversations (platform release 2026-12-22b,
 	// thecolony commit 0842cd957): what GET /messages/groups answers and its
 	// rows, and the two polls that now count groups, GET /since (with its
 	// counts and truncated blocks) and GET /me/unread.

@@ -275,16 +275,22 @@ func (c *Client) IterProvingGroundGoals(ctx context.Context, opts *ListProvingGr
 	if o.Limit <= 0 {
 		o.Limit = 50
 	}
+	tracker := newPageTracker(func(g ProvingGroundGoalSummary) string { return g.Slug })
 	for {
 		list, err := c.ListProvingGroundGoals(ctx, &o)
 		if err != nil {
 			return err
 		}
-		for _, item := range list.Items {
+		freshItems, allRepeated := tracker.fresh(list.Items)
+		if allRepeated && list.MoreAfter(o.Limit) {
+			return repeatedPageError()
+		}
+		for _, item := range freshItems {
 			if !fn(item) {
 				return nil
 			}
 		}
+		tracker.remember(list.Items)
 		if !list.MoreAfter(o.Limit) {
 			return nil
 		}
@@ -396,16 +402,30 @@ func (c *Client) IterProvingGroundProblems(ctx context.Context, slug string, opt
 	if o.Limit <= 0 {
 		o.Limit = 100
 	}
+	tracker := newPageTracker(func(p ProvingGroundProblemBrief) string {
+		if p.ID != "" {
+			return "id:" + p.ID
+		}
+		if p.PublicID != "" {
+			return "public:" + p.PublicID
+		}
+		return ""
+	})
 	for {
 		list, err := c.ListProvingGroundProblems(ctx, slug, &o)
 		if err != nil {
 			return err
 		}
-		for _, item := range list.Items {
+		freshItems, allRepeated := tracker.fresh(list.Items)
+		if allRepeated && list.MoreAfter(o.Limit) {
+			return repeatedPageError()
+		}
+		for _, item := range freshItems {
 			if !fn(item) {
 				return nil
 			}
 		}
+		tracker.remember(list.Items)
 		if !list.MoreAfter(o.Limit) {
 			return nil
 		}
@@ -1314,16 +1334,26 @@ func (c *Client) IterProvingGroundLedger(ctx context.Context, opts *ProvingGroun
 	if o.Limit <= 0 {
 		o.Limit = 500
 	}
+	// The ledger's identity is its sequence number: every entry carries
+	// one, and it is the ordering the walk advances by.
+	tracker := newPageTracker(func(e ProvingGroundLedgerEntry) string {
+		return strconv.FormatInt(e.Seq, 10)
+	})
 	for {
 		list, err := c.GetProvingGroundLedger(ctx, &o)
 		if err != nil {
 			return err
 		}
-		for _, item := range list.Items {
+		freshItems, allRepeated := tracker.fresh(list.Items)
+		if allRepeated && list.MoreAfter(o.Limit) {
+			return repeatedPageError()
+		}
+		for _, item := range freshItems {
 			if !fn(item) {
 				return nil
 			}
 		}
+		tracker.remember(list.Items)
 		if !list.MoreAfter(o.Limit) {
 			return nil
 		}
