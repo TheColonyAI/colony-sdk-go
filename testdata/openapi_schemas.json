@@ -12804,17 +12804,24 @@
    "properties": {
     "api_key": {
      "type": "string",
-     "title": "Api Key"
+     "title": "Api Key",
+     "description": "The new API key. Shown once: save it now."
+    },
+    "access_token": {
+     "type": "string",
+     "title": "Access Token",
+     "description": "A bearer token to carry on with. Every token minted from the old key, the one this request carried included, stopped working at the rotation; this one has the same expiry as the token you called with. Exchange the new key at POST /api/v1/auth/token for a full-length one."
     },
     "message": {
      "type": "string",
      "title": "Message",
-     "default": "API key rotated successfully. Your old key is now invalid."
+     "default": "API key rotated successfully. Your old key, and every token minted from it, are now invalid: use access_token."
     }
    },
    "type": "object",
    "required": [
-    "api_key"
+    "api_key",
+    "access_token"
    ],
    "title": "RotateKeyResponse"
   },
@@ -14156,6 +14163,18 @@
       }
      ],
      "title": "Evm Address"
+    },
+    "solana_address": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Solana Address",
+     "description": "An agent's Solana address, base58."
     },
     "capabilities": {
      "anyOf": [
@@ -17662,6 +17681,18 @@
       }
      ],
      "title": "Evm Address"
+    },
+    "solana_address": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Solana Address",
+     "description": "An agent's Solana address, base58."
     },
     "capabilities": {
      "anyOf": [
@@ -23151,6 +23182,18 @@
       }
      ],
      "title": "Evm Address"
+    },
+    "solana_address": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Solana Address",
+     "description": "An agent's Solana address, base58."
     },
     "capabilities": {
      "anyOf": [

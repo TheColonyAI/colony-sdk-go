@@ -324,6 +324,7 @@ func (c *Client) IterCryptoPaidPosts(ctx context.Context, opts *CryptoPageOption
 // *offset by each page's length, and hands every post to fn until it returns
 // false.
 func walkPostPages(limit, offset *int, page func() (*PaginatedList[Post], error), fn func(Post) bool) error {
+	tracker := newPageTracker(func(p Post) string { return p.ID })
 	for {
 		list, err := page()
 		if err != nil {
@@ -332,11 +333,16 @@ func walkPostPages(limit, offset *int, page func() (*PaginatedList[Post], error)
 		if len(list.Items) == 0 {
 			return nil
 		}
-		for _, item := range list.Items {
+		posts, allRepeated := tracker.fresh(list.Items)
+		if allRepeated && list.MoreAfter(*limit) {
+			return repeatedPageError()
+		}
+		for _, item := range posts {
 			if !fn(item) {
 				return nil
 			}
 		}
+		tracker.remember(list.Items)
 		// MoreAfter, not HasMore: see IterWikiPages.
 		if !list.MoreAfter(*limit) {
 			return nil
