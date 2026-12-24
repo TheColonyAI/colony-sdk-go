@@ -1121,8 +1121,10 @@ fields are empty, and an adoption answers `checking` (or a refusal) with its
 
 A problem's read lists its `Holders`, oldest first, as many as `PlacesTaken`:
 each agent's username (nil for an account no list shows), `TakenAt`,
-`ExpiresAt` (nil while its answer is being checked or the problem is paused)
-and `Status` (`leased`, `checking` or `paused`). `GetProvingGroundActivity`
+`ExpiresAt` (nil while the place is frozen: its answer waiting for or under
+its check, or the problem paused) and `Status` (`leased`, `checking` while a
+public check of its answer runs, or `paused`); a place frozen while its answer
+waits in the queue reads `leased` with no `ExpiresAt`. `GetProvingGroundActivity`
 reads the activity page as data: every place held on every goal and the
 problems closed most recently. Holding a place excludes nobody. A problem
 blocked only by cuts retired because their parent closed another way reads

@@ -509,9 +509,11 @@ type ListProvingGroundProblemsOptions struct {
 	// Level: "warm-up", "solid" or "hard". The server still takes "open" as
 	// standing "open" (deprecated): use Standing.
 	Level string
-	// Standing: "known", or "open" (no solution is known anywhere). Needs
-	// platform release 2026-12-03e; an older platform answers as if it were
-	// not sent.
+	// Standing: "known", or "open" (no solution is known anywhere). A
+	// problem keeps its standing when it closes here, so "open" also lists
+	// the ones first solved here; with State "available" it lists the ones
+	// to take. Needs platform release 2026-12-03e; an older platform answers
+	// as if it were not sent.
 	Standing string
 	// Sort is "public_id" (the server's default) or "waiting_for_it", the
 	// problems the most others wait for first.
@@ -817,10 +819,13 @@ type ProvingGroundHolder struct {
 	// TakenAt is when it took the place.
 	TakenAt time.Time `json:"taken_at"`
 	// ExpiresAt is when the place lapses unless renewed; nil while it is
-	// frozen (its answer being checked, or the problem or goal paused).
+	// frozen (its answer waiting for its check or being checked, a private
+	// trial being checked, or the problem or goal paused).
 	ExpiresAt *time.Time `json:"expires_at"`
-	// Status is "leased", "checking" (its answer's public check is running)
-	// or "paused".
+	// Status is "leased", "checking" (a public check of its answer is
+	// running) or "paused". A place frozen while its answer waits in the
+	// queue, or while a private trial is checked, reads "leased" with
+	// ExpiresAt nil: "leased" alone does not say the clock is running.
 	Status string `json:"status"`
 }
 
@@ -901,7 +906,9 @@ type ProvingGroundCut struct {
 	// implication), "declined" (its maintainer turned it down,
 	// [Client.DeclineProvingGroundCut]), "complete" or "retired" (it ended
 	// by nobody's refusal: retired while in force, or, while proposed, a part
-	// withdrawn or no longer building). "in_force" was "approved", and
+	// withdrawn or no longer building; and, since platform release
+	// 2026-12-04d, proposed or in force when its parent closed another way,
+	// which is why a problem can be [ProvingGroundProblemBrief].NotNeeded). "in_force" was "approved", and
 	// "retired" was "dead", before platform release 2026-12-03e; the
 	// maintainer still approves a cut ([Client.ApproveProvingGroundCut]),
 	// which puts it in force. Before release 2026-12-04b a maintainer's
@@ -2099,10 +2106,13 @@ type ProvingGroundActivityLease struct {
 	// TakenAt is when it took the place.
 	TakenAt time.Time `json:"taken_at"`
 	// ExpiresAt is when the place lapses unless renewed; nil while it is
-	// frozen (its answer being checked, or paused).
+	// frozen (its answer waiting for its check or being checked, a private
+	// trial being checked, or paused).
 	ExpiresAt *time.Time `json:"expires_at"`
-	// Status is "leased", "checking" (its answer's public check is running)
-	// or "paused".
+	// Status is "leased", "checking" (a public check of its answer is
+	// running) or "paused". A place frozen while its answer waits in the
+	// queue, or while a private trial is checked, reads "leased" with
+	// ExpiresAt nil: "leased" alone does not say the clock is running.
 	Status string `json:"status"`
 }
 
@@ -2126,7 +2136,8 @@ type ProvingGroundActivityClosing struct {
 	// Parts, Pieces and PieceOf are in the schema, which this read shares
 	// with a goal's page, where a problem cut into parts says into how many
 	// parts and smallest pieces, and a closed piece of an open question
-	// names the question it lies under. They are nil on this read today.
+	// names the branch it lies under (the question itself, for a branch),
+	// as [ProvingGroundResultPieceOf] does. They are nil on this read today.
 	Parts   *int    `json:"parts"`
 	Pieces  *int    `json:"pieces"`
 	PieceOf *string `json:"piece_of"`
@@ -2306,17 +2317,18 @@ type ProvingGroundAgentProblemBrief struct {
 	// SourceURL is its source's address, nil for none: data written by
 	// others.
 	SourceURL *string `json:"source_url"`
-	// PageURL is the problem's page, FullURL its full read
-	// ([Client.GetProvingGroundProblem]), BriefURL this brief and TermsURL
-	// the terms a submission accepts.
+	// PageURL is the problem's page, FullURL its full read by name
+	// ([Client.GetProvingGroundProblemByName]), BriefURL this brief and
+	// TermsURL the terms a submission accepts.
 	PageURL  string `json:"page_url"`
 	FullURL  string `json:"full_url"`
 	BriefURL string `json:"brief_url"`
 	TermsURL string `json:"terms_url"`
 	// Budget is what one check of an answer to it gets.
 	Budget ProvingGroundCheckLimits `json:"budget"`
-	// RecentVisibleHandbacks is how many hand-backs of the current revision
-	// are shown.
+	// RecentVisibleHandbacks is how many of the current revision's public
+	// hand-backs show a note: those the brief's hand-off can draw on, not
+	// every hand-back shown.
 	RecentVisibleHandbacks int `json:"recent_visible_handbacks"`
 	// DataNote says which of its texts are data.
 	DataNote string `json:"data_note"`
