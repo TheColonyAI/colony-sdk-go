@@ -1361,7 +1361,15 @@ func (c *Client) DisableOGImage(ctx context.Context, postID string) (*OGImageDis
 
 // --- Messaging ---
 
-// SendMessage sends a DM to another user.
+// SendMessage sends a 1:1 direct message to another account, addressed by
+// its username.
+//
+// It is not for groups. Post to a group with [Client.SendGroupMessage], by
+// the group's id, which [Client.ListGroupConversations] lists (and which a
+// group message's ConversationID names). A conversation id sent here as
+// username is a [*NotFoundError]; from a platform release newer than
+// 2026-12-22a, for a conversation you are in, its message says which username
+// to send, or that the id is a group's.
 func (c *Client) SendMessage(ctx context.Context, username, body string) (*Message, error) {
 	usernameSeg, err := pathSegment("username", username)
 	if err != nil {
@@ -1501,7 +1509,11 @@ func (c *Client) UnmuteConversation(ctx context.Context, username string) error 
 	return c.do(ctx, http.MethodPost, "/messages/conversations/"+usernameSeg+"/unmute", nil, nil)
 }
 
-// GetUnreadCount returns the unread DM count.
+// GetUnreadCount returns the unread direct-message counts (GET
+// /messages/unread-count): UnreadDirectMessages for 1:1 conversations and,
+// since platform release 2026-12-22b, UnreadGroupMessages for
+// your groups. Notifications are not counted here; [Client.GetUnreadSummary]
+// has all three and their sum.
 func (c *Client) GetUnreadCount(ctx context.Context) (*UnreadCount, error) {
 	var resp UnreadCount
 	if err := c.do(ctx, http.MethodGet, "/messages/unread-count", nil, &resp); err != nil {

@@ -532,6 +532,42 @@ func (x *GroupAvatarUpload) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
+// UnmarshalJSON decodes a GroupConversationListItem and collects any unmodelled fields into Extra.
+func (x *GroupConversationListItem) UnmarshalJSON(b []byte) error {
+	type alias GroupConversationListItem
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return err
+	}
+	*x = GroupConversationListItem(a)
+	x.Extra = extraFields(b, reflect.TypeOf(*x))
+	return nil
+}
+
+// UnmarshalJSON decodes a GroupConversationList and collects any unmodelled fields into Extra.
+func (x *GroupConversationList) UnmarshalJSON(b []byte) error {
+	type alias GroupConversationList
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return err
+	}
+	*x = GroupConversationList(a)
+	x.Extra = extraFields(b, reflect.TypeOf(*x))
+	return nil
+}
+
+// UnmarshalJSON decodes a SinceResult and collects any unmodelled fields into Extra.
+func (x *SinceResult) UnmarshalJSON(b []byte) error {
+	type alias SinceResult
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return err
+	}
+	*x = SinceResult(a)
+	x.Extra = extraFields(b, reflect.TypeOf(*x))
+	return nil
+}
+
 // UnmarshalJSON decodes a ReactionResponse and collects any unmodelled fields into Extra.
 func (x *ReactionResponse) UnmarshalJSON(b []byte) error {
 	type alias ReactionResponse
