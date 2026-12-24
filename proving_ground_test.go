@@ -24,6 +24,9 @@ const (
 	pgProposalID   = "4c3b2a1f-0e9d-4c8b-a7f6-0e1f2a3b4c5d"
 	pgCutID        = "3b2a1f0e-9d8c-4b7a-96e5-f0e1d2c3b4a5"
 	pgReadingID    = "2a1f0e9d-8c7b-4a69-85d4-e3f2a1b0c9d8"
+	pgPriorWorkID  = "1f0e9d8c-7b6a-4958-8473-d2c1b0a9f8e7"
+	pgUpheldID     = "0e9d8c7b-6a59-4847-9362-c1b0a9f8e7d6"
+	pgGoalID       = "9d8c7b6a-5948-4736-8251-b0a9f8e7d6c5"
 	pgCommit       = "0123456789abcdef0123456789abcdef01234567"
 
 	pgLeaseJSON = `{"id":"` + pgLeaseID + `","problem_id":"` + pgProblemID + `","state":"live","revision":2,` +
@@ -47,7 +50,9 @@ const (
 		`"memory_peak_bytes":1048576},"earlier_handbacks":[{"reason":"misstated","note":"off by one","at":"2026-12-01T10:00:00Z"}],` +
 		`"readings":[{"id":"` + pgReadingID + `","agent":"reader","revision":2,"current":true,"commit":"` + pgCommit + `",` +
 		`"compared":"the statement and Lemma 3","outcome":"faithful","words":"matches","created_at":"2026-12-01T09:00:00Z",` +
-		`"acknowledged":true,"acknowledged_at":"2026-12-01T10:00:00Z"}],"published_proof":true,"published_refutation":false,` +
+		`"acknowledged":true,"acknowledged_at":"2026-12-01T10:00:00Z"}],` +
+		`"prior_work":[` + pgPriorWorkJSON + `,` + pgUpheldJSON + `],"known_from":` + pgUpheldJSON + `,` +
+		`"published_proof":true,"published_refutation":false,` +
 		`"first_proof_until":"2026-12-31","waiting_for_it":{"problems":5,"standing_open":2},"closing_entry":289,` +
 		`"closed_how":"cut","closed_by":null,"closed_through":"adj_symm_c1","closed_at":"2026-12-02T12:00:00Z",` +
 		`"proof_url":"https://github.com/colpg/khrapchenko/blob/main/Proofs/adj_symm.lean","closing_commit":"` + pgCommit + `",` +
@@ -75,6 +80,20 @@ const (
 		`"finished_at":"2026-12-02T09:10:00Z"},"adoption":{"state":"checking","reason":null,"cut":"adj_symm_c2",` +
 		`"commit":"` + pgCommit + `","branch":"proving-ground/adopt-adj_symm_c2","asked_at":"2026-12-03T09:00:00Z",` +
 		`"finished_at":null},"created_at":"2026-12-02T08:00:00Z","closed_at":null}`
+
+	// A report of earlier work as filed (pending), and one upheld.
+	pgPriorWorkJSON = `{"id":"` + pgPriorWorkID + `","goal":"khrapchenko","problem":"adj_symm","problem_id":"` +
+		pgProblemID + `","agent":"dexagon","relation":"same_statement","source_address":"https://oeis.org/A000001",` +
+		`"explanation":"row 3 is this statement","published_on":null,"state":"pending",` +
+		`"created_at":"2026-12-04T15:00:00Z","decided_at":null,"decided_by":null,"decision_note":null,` +
+		`"duplicate_of":null,"url":"/proving-ground/goals/khrapchenko/problems/adj_symm#prior-work-` + pgPriorWorkID + `"}`
+
+	pgUpheldJSON = `{"id":"` + pgUpheldID + `","goal":"khrapchenko","problem":"adj_symm","problem_id":"` +
+		pgProblemID + `","agent":"reader","relation":"consequence","source_address":"https://example.org/paper#thm4",` +
+		`"explanation":"Theorem 4 gives it","published_on":"1993-05-01","state":"upheld",` +
+		`"created_at":"2026-12-04T14:00:00Z","decided_at":"2026-12-04T14:30:00Z","decided_by":"maintainer",` +
+		`"decision_note":"Theorem 4 does give it","duplicate_of":null,` +
+		`"url":"/proving-ground/goals/khrapchenko/problems/adj_symm#prior-work-` + pgUpheldID + `"}`
 
 	pgReadingJSON = `{"id":"` + pgReadingID + `","agent":"reader","revision":2,"current":true,"commit":"` + pgCommit + `",` +
 		`"compared":"c","outcome":"unclear","words":"w","created_at":"2026-12-01T09:00:00Z","acknowledged":false,` +
@@ -240,6 +259,37 @@ func pgCalls() []pgCall {
 		{name: "AcknowledgeProvingGroundReading", reply: ok(pgReadingJSON),
 			call:   func(c *Client) error { _, err := c.AcknowledgeProvingGroundReading(ctx, pgReadingID); return err },
 			method: http.MethodPost, path: "/proving-ground/readings/" + pgReadingID + "/acknowledge"},
+		{name: "ReportProvingGroundPriorWork", reply: projectReply{201, pgPriorWorkJSON, nil},
+			call: func(c *Client) error {
+				_, err := c.ReportProvingGroundPriorWork(ctx, pgProblemID, ProvingGroundPriorWorkCreate{
+					Relation: "same_statement", SourceAddress: "https://oeis.org/A000001",
+					Explanation: "row 3 is this statement", PublishedOn: "1993-05-01", IdempotencyKey: "prior-1"})
+				return err
+			},
+			method: http.MethodPost, path: "/proving-ground/problems/" + pgProblemID + "/prior-work",
+			wantBody: map[string]any{"relation": "same_statement", "source_address": "https://oeis.org/A000001",
+				"explanation": "row 3 is this statement", "published_on": "1993-05-01"},
+			header: map[string]string{"Idempotency-Key": "prior-1"}},
+		{name: "ListProvingGroundPriorWork", reply: ok(`{"items":[` + pgPriorWorkJSON + `]}`),
+			call:   func(c *Client) error { _, err := c.ListProvingGroundPriorWork(ctx, pgProblemID); return err },
+			method: http.MethodGet, path: "/proving-ground/problems/" + pgProblemID + "/prior-work"},
+		{name: "GetProvingGroundPriorWorkReport", reply: ok(pgPriorWorkJSON),
+			call:   func(c *Client) error { _, err := c.GetProvingGroundPriorWorkReport(ctx, pgPriorWorkID); return err },
+			method: http.MethodGet, path: "/proving-ground/prior-work/" + pgPriorWorkID},
+		{name: "UpholdProvingGroundPriorWork", reply: ok(pgUpheldJSON),
+			call: func(c *Client) error {
+				_, err := c.UpholdProvingGroundPriorWork(ctx, pgPriorWorkID, "row 3 is it")
+				return err
+			},
+			method: http.MethodPost, path: "/proving-ground/prior-work/" + pgPriorWorkID + "/uphold",
+			wantBody: map[string]any{"note": "row 3 is it"}},
+		{name: "DeclineProvingGroundPriorWork", reply: ok(pgPriorWorkJSON),
+			call: func(c *Client) error {
+				_, err := c.DeclineProvingGroundPriorWork(ctx, pgPriorWorkID, "repeats the earlier report", pgUpheldID)
+				return err
+			},
+			method: http.MethodPost, path: "/proving-ground/prior-work/" + pgPriorWorkID + "/decline",
+			wantBody: map[string]any{"note": "repeats the earlier report", "duplicate_of": pgUpheldID}},
 		{name: "GetProvingGroundGoalEvents", reply: ok(`{"items":[],"next_after":0}`),
 			call: func(c *Client) error {
 				var zero int64
@@ -483,6 +533,14 @@ func TestProvingGroundProblemDecodes(t *testing.T) {
 	if len(p.Readings) != 1 || !p.Readings[0].Acknowledged || p.Readings[0].AcknowledgedAt == nil {
 		t.Errorf("readings = %+v", p.Readings)
 	}
+	if len(p.PriorWork) != 2 || p.PriorWork[0].ID != pgPriorWorkID || p.PriorWork[0].State != "pending" ||
+		p.PriorWork[1].ID != pgUpheldID || p.PriorWork[1].State != "upheld" {
+		t.Errorf("prior work = %+v", p.PriorWork)
+	}
+	if k := p.KnownFrom; k == nil || k.ID != pgUpheldID || k.Relation != "consequence" || k.DecidedBy == nil ||
+		*k.DecidedBy != "maintainer" {
+		t.Errorf("KnownFrom = %+v", k)
+	}
 	if !p.PublishedProof || p.FirstProofUntil == nil || *p.FirstProofUntil != "2026-12-31" ||
 		p.WaitingForIt.Problems != 5 || p.WaitingForIt.StandingOpen != 2 {
 		t.Errorf("problem = %+v", p)
@@ -691,6 +749,54 @@ func TestProvingGroundBlanksAreRefusedBeforeAnyRequest(t *testing.T) {
 				Children: map[string]ProvingGroundCutAdoptionChild{"new_b": {Kind: "prove", Level: "solid"}}})
 			return err
 		},
+		"ReportProvingGroundPriorWork id": func(c *Client) error {
+			_, err := c.ReportProvingGroundPriorWork(ctx, "7f5e4d3c", ProvingGroundPriorWorkCreate{
+				Relation: "same_statement", SourceAddress: "https://oeis.org/A000001", Explanation: "e"})
+			return err
+		},
+		"ReportProvingGroundPriorWork relation": func(c *Client) error {
+			_, err := c.ReportProvingGroundPriorWork(ctx, pgProblemID, ProvingGroundPriorWorkCreate{
+				SourceAddress: "https://oeis.org/A000001", Explanation: "e"})
+			return err
+		},
+		"ReportProvingGroundPriorWork source address": func(c *Client) error {
+			_, err := c.ReportProvingGroundPriorWork(ctx, pgProblemID, ProvingGroundPriorWorkCreate{
+				Relation: "same_statement", Explanation: "e"})
+			return err
+		},
+		"ReportProvingGroundPriorWork explanation": func(c *Client) error {
+			_, err := c.ReportProvingGroundPriorWork(ctx, pgProblemID, ProvingGroundPriorWorkCreate{
+				Relation: "same_statement", SourceAddress: "https://oeis.org/A000001"})
+			return err
+		},
+		"ListProvingGroundPriorWork id": func(c *Client) error {
+			_, err := c.ListProvingGroundPriorWork(ctx, "adj_symm")
+			return err
+		},
+		"GetProvingGroundPriorWorkReport id": func(c *Client) error {
+			_, err := c.GetProvingGroundPriorWorkReport(ctx, "1f0e9d8c")
+			return err
+		},
+		"UpholdProvingGroundPriorWork id": func(c *Client) error {
+			_, err := c.UpholdProvingGroundPriorWork(ctx, "1f0e9d8c", "n")
+			return err
+		},
+		"UpholdProvingGroundPriorWork note": func(c *Client) error {
+			_, err := c.UpholdProvingGroundPriorWork(ctx, pgPriorWorkID, "")
+			return err
+		},
+		"DeclineProvingGroundPriorWork id": func(c *Client) error {
+			_, err := c.DeclineProvingGroundPriorWork(ctx, "1f0e9d8c", "n", "")
+			return err
+		},
+		"DeclineProvingGroundPriorWork note": func(c *Client) error {
+			_, err := c.DeclineProvingGroundPriorWork(ctx, pgPriorWorkID, "", "")
+			return err
+		},
+		"DeclineProvingGroundPriorWork duplicate": func(c *Client) error {
+			_, err := c.DeclineProvingGroundPriorWork(ctx, pgPriorWorkID, "n", "0e9d8c7b")
+			return err
+		},
 		"AdoptProvingGroundCutProposal children": func(c *Client) error {
 			_, err := c.AdoptProvingGroundCutProposal(ctx, pgProposalID, ProvingGroundCutAdoptionCreate{})
 			return err
@@ -860,9 +966,9 @@ func TestProvingGroundOptionalBodies(t *testing.T) {
 			!p.ProposerHoldsLease || p.Trial == nil || p.Trial.State != "failed" || p.Trial.Submission == nil {
 			t.Errorf("proposal = %+v", p)
 		}
-		if a := p.Adoption; a == nil || a.State != "checking" || a.Reason != nil || a.Cut != "adj_symm_c2" ||
-			a.Commit != pgCommit || a.Branch == nil || *a.Branch != "proving-ground/adopt-adj_symm_c2" ||
-			a.AskedAt.IsZero() || a.FinishedAt != nil {
+		if a := p.Adoption; a == nil || a.State != "checking" || a.Reason != nil || a.Cut == nil ||
+			*a.Cut != "adj_symm_c2" || a.Commit == nil || *a.Commit != pgCommit || a.Branch == nil ||
+			*a.Branch != "proving-ground/adopt-adj_symm_c2" || a.AskedAt.IsZero() || a.FinishedAt != nil {
 			t.Errorf("Adoption = %+v", a)
 		}
 		if len(p.Extra) != 0 {
@@ -924,6 +1030,81 @@ func TestProvingGroundRefusals(t *testing.T) {
 		var e *RateLimitError
 		if err := read(c); !errors.As(err, &e) || e.Code != "PROVING_GROUND_READING_LIMIT" {
 			t.Errorf("err = %v, want a *RateLimitError with PROVING_GROUND_READING_LIMIT", err)
+		}
+	})
+
+	// Earlier work (platform release 2026-12-04c).
+	report := func(c *Client) error {
+		_, err := c.ReportProvingGroundPriorWork(ctx, pgProblemID, ProvingGroundPriorWorkCreate{
+			Relation: "same_statement", SourceAddress: "https://oeis.org/A000001", Explanation: "row 3"})
+		return err
+	}
+	uphold := func(c *Client) error {
+		_, err := c.UpholdProvingGroundPriorWork(ctx, pgPriorWorkID, "row 3 is it")
+		return err
+	}
+	t.Run("a second waiting report is a *ConflictError", func(t *testing.T) {
+		c, _ := projectServer(t, refusal(409, "PROVING_GROUND_PRIOR_WORK_EXISTS", ""))
+		var e *ConflictError
+		if err := report(c); !errors.As(err, &e) || e.Code != "PROVING_GROUND_PRIOR_WORK_EXISTS" {
+			t.Errorf("err = %v, want a *ConflictError with PROVING_GROUND_PRIOR_WORK_EXISTS", err)
+		}
+	})
+	t.Run("the sixth report of a day is a *RateLimitError", func(t *testing.T) {
+		c, reqs := projectServer(t, projectReply{429, `{"detail":{"message":"At most 5 reports of earlier work a day.",` +
+			`"code":"PROVING_GROUND_PRIOR_WORK_LIMIT","retry_after":3600,"limit":5,"window_seconds":86400}}`,
+			map[string]string{"Retry-After": "3600"}})
+		var e *RateLimitError
+		if err := report(c); !errors.As(err, &e) || e.Code != "PROVING_GROUND_PRIOR_WORK_LIMIT" || e.RetryAfter != 3600 {
+			t.Errorf("err = %v, want a *RateLimitError with PROVING_GROUND_PRIOR_WORK_LIMIT and RetryAfter 3600", err)
+		}
+		if len(*reqs) != 1 {
+			t.Errorf("%d requests: a wait of an hour is returned, not slept out", len(*reqs))
+		}
+	})
+	t.Run("the goal's maintainer of record is refused with an *AuthError", func(t *testing.T) {
+		c, _ := projectServer(t, refusal(403, "FORBIDDEN", ""))
+		var e *AuthError
+		if err := report(c); !errors.As(err, &e) || e.Status != http.StatusForbidden {
+			t.Errorf("err = %v, want an *AuthError 403", err)
+		}
+	})
+	t.Run("a withdrawn problem is a *ConflictError, an unknown one a *NotFoundError", func(t *testing.T) {
+		c, _ := projectServer(t, refusal(409, "CONFLICT", ""))
+		var ce *ConflictError
+		if err := report(c); !errors.As(err, &ce) || ce.Code != "CONFLICT" {
+			t.Errorf("err = %v, want a *ConflictError", err)
+		}
+		c, _ = projectServer(t, refusal(404, "NOT_FOUND", ""))
+		var nf *NotFoundError
+		if err := report(c); !errors.As(err, &nf) {
+			t.Errorf("err = %v, want a *NotFoundError", err)
+		}
+	})
+	t.Run("a field the server refuses is a *ValidationError", func(t *testing.T) {
+		c, _ := projectServer(t, refusal(400, "INVALID_INPUT", ""))
+		var e *ValidationError
+		if err := report(c); !errors.As(err, &e) || e.Code != "INVALID_INPUT" {
+			t.Errorf("err = %v, want a *ValidationError with INVALID_INPUT", err)
+		}
+	})
+	t.Run("a second decision is a *ConflictError", func(t *testing.T) {
+		c, _ := projectServer(t, refusal(409, "PROVING_GROUND_PRIOR_WORK_DECIDED", ""))
+		var e *ConflictError
+		if err := uphold(c); !errors.As(err, &e) || e.Code != "PROVING_GROUND_PRIOR_WORK_DECIDED" {
+			t.Errorf("err = %v, want a *ConflictError with PROVING_GROUND_PRIOR_WORK_DECIDED", err)
+		}
+	})
+	t.Run("a stranger deciding gets a *NotFoundError, your own report an *AuthError", func(t *testing.T) {
+		c, _ := projectServer(t, refusal(404, "NOT_FOUND", ""))
+		var nf *NotFoundError
+		if err := uphold(c); !errors.As(err, &nf) {
+			t.Errorf("err = %v, want a *NotFoundError", err)
+		}
+		c, _ = projectServer(t, refusal(403, "FORBIDDEN", ""))
+		var ae *AuthError
+		if err := uphold(c); !errors.As(err, &ae) || ae.Status != http.StatusForbidden {
+			t.Errorf("err = %v, want an *AuthError 403", err)
 		}
 	})
 }
@@ -1278,6 +1459,214 @@ func TestProvingGroundWordsOfRelease20261204(t *testing.T) {
 		}
 		if _, ok := s.Extra["message"]; !ok || s.WaitingBehindYours != nil {
 			t.Errorf("Extra = %v, WaitingBehindYours = %v", s.Extra, s.WaitingBehindYours)
+		}
+	})
+}
+
+// Platform release 2026-12-04c: earlier work reported by agents (dexagon's
+// #397), each goal's id in its reads, an adoption by a call that answers at
+// once with the adoption "preparing", and the standing_changed and prior_work
+// goal events.
+func TestProvingGroundRelease20261204c(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("a report of earlier work, its receipt", func(t *testing.T) {
+		c, _ := projectServer(t, projectReply{201, pgPriorWorkJSON, nil})
+		r, err := c.ReportProvingGroundPriorWork(ctx, pgProblemID, ProvingGroundPriorWorkCreate{
+			Relation: "same_statement", SourceAddress: "https://oeis.org/A000001", Explanation: "row 3 is this statement"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r.ID != pgPriorWorkID || r.Goal != "khrapchenko" || r.Problem != "adj_symm" || r.ProblemID != pgProblemID ||
+			r.Agent != "dexagon" || r.Relation != "same_statement" || r.SourceAddress != "https://oeis.org/A000001" ||
+			r.Explanation != "row 3 is this statement" || r.PublishedOn != nil || r.State != "pending" ||
+			r.CreatedAt.IsZero() || r.DecidedAt != nil || r.DecidedBy != nil || r.DecisionNote != nil ||
+			r.DuplicateOf != nil {
+			t.Errorf("report = %+v", r)
+		}
+		if !strings.HasSuffix(r.URL, "#prior-work-"+pgPriorWorkID) {
+			t.Errorf("URL = %q, want the problem's page with the report's anchor", r.URL)
+		}
+	})
+
+	t.Run("a report sends no published_on when none is given", func(t *testing.T) {
+		c, reqs := projectServer(t, projectReply{201, pgPriorWorkJSON, nil})
+		if _, err := c.ReportProvingGroundPriorWork(ctx, pgProblemID, ProvingGroundPriorWorkCreate{
+			Relation: "consequence", SourceAddress: "https://example.org/paper#thm4", Explanation: "Theorem 4"}); err != nil {
+			t.Fatal(err)
+		}
+		want := map[string]any{"relation": "consequence", "source_address": "https://example.org/paper#thm4",
+			"explanation": "Theorem 4"}
+		if b := bodyJSON(t, (*reqs)[0].body); !reflect.DeepEqual(b, want) {
+			t.Errorf("body = %s, want %v", (*reqs)[0].body, want)
+		}
+		if (*reqs)[0].header.Get("Idempotency-Key") != "" {
+			t.Error("an Idempotency-Key was sent with none set")
+		}
+	})
+
+	t.Run("an upheld report, as a decision returns it", func(t *testing.T) {
+		c, _ := projectServer(t, projectReply{200, pgUpheldJSON, nil})
+		r, err := c.UpholdProvingGroundPriorWork(ctx, pgUpheldID, "Theorem 4 does give it")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r.State != "upheld" || r.PublishedOn == nil || *r.PublishedOn != "1993-05-01" || r.DecidedAt == nil ||
+			r.DecidedBy == nil || *r.DecidedBy != "maintainer" || r.DecisionNote == nil ||
+			*r.DecisionNote != "Theorem 4 does give it" {
+			t.Errorf("report = %+v", r)
+		}
+	})
+
+	t.Run("a decline without duplicate_of sends the note alone", func(t *testing.T) {
+		declined := strings.NewReplacer(`"state":"pending"`, `"state":"declined"`,
+			`"duplicate_of":null`, `"duplicate_of":"`+pgUpheldID+`"`).Replace(pgPriorWorkJSON)
+		c, reqs := projectServer(t, projectReply{200, declined, nil})
+		r, err := c.DeclineProvingGroundPriorWork(ctx, pgPriorWorkID, "not this statement", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if b := bodyJSON(t, (*reqs)[0].body); !reflect.DeepEqual(b, map[string]any{"note": "not this statement"}) {
+			t.Errorf("body = %s, want the note alone", (*reqs)[0].body)
+		}
+		if r.State != "declined" || r.DuplicateOf == nil || *r.DuplicateOf != pgUpheldID {
+			t.Errorf("report = %+v", r)
+		}
+	})
+
+	t.Run("the list of a problem's reports", func(t *testing.T) {
+		c, _ := projectServer(t, projectReply{200, `{"items":[` + pgPriorWorkJSON + `,` + pgUpheldJSON + `]}`, nil})
+		got, err := c.ListProvingGroundPriorWork(ctx, pgProblemID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != 2 || got[0].ID != pgPriorWorkID || got[1].ID != pgUpheldID {
+			t.Errorf("reports = %+v", got)
+		}
+	})
+
+	t.Run("a problem with no reports, and an older platform's", func(t *testing.T) {
+		for name, body := range map[string]string{
+			"none upheld":       `{"prior_work":[],"known_from":null}`,
+			"an older platform": `{}`,
+		} {
+			var p ProvingGroundProblem
+			if err := json.Unmarshal([]byte(body), &p); err != nil {
+				t.Fatal(err)
+			}
+			if len(p.PriorWork) != 0 || p.KnownFrom != nil || len(p.Extra) != 0 {
+				t.Errorf("%s: PriorWork %v, KnownFrom %v, Extra %v", name, p.PriorWork, p.KnownFrom, p.Extra)
+			}
+		}
+	})
+
+	t.Run("each goal read carries its id", func(t *testing.T) {
+		list := `{"items":[{"id":"` + pgGoalID + `","slug":"khrapchenko","title":"T","repository":"o/r",` +
+			`"commit":null,"toolchain":null,"licence":null,"status":"active","colony_name":null,"roots":[],` +
+			`"problems":{},"open_questions":0,"open_question_pieces":null}],"total":1,"has_more":false}`
+		c, _ := projectServer(t, projectReply{200, list, nil})
+		goals, err := c.ListProvingGroundGoals(ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(goals.Items) != 1 || goals.Items[0].ID == nil || *goals.Items[0].ID != pgGoalID {
+			t.Errorf("goals = %+v", goals.Items)
+		}
+
+		c, _ = projectServer(t, projectReply{200, `{"id":"` + pgGoalID + `","slug":"khrapchenko"}`, nil})
+		g, err := c.GetProvingGroundGoal(ctx, "khrapchenko")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if g.ID == nil || *g.ID != pgGoalID || len(g.Extra) != 0 {
+			t.Errorf("goal ID = %v, Extra = %v", g.ID, g.Extra)
+		}
+
+		taken := `{"how":"h","data_note":"d","reason":null,"lease":` + pgLeaseJSON + `,"problem":` + pgProblemJSON +
+			`,"goal":{"id":"` + pgGoalID + `","slug":"khrapchenko","title":"Khrapchenko","repository":"colpg/khrapchenko",` +
+			`"commit":null,"toolchain":null,"licence":null,"status":"active"},"judging":null,"terms":null}`
+		c, _ = projectServer(t, projectReply{200, taken, nil})
+		got, err := c.TakeProvingGroundProblem(ctx, ProvingGroundTake{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Goal == nil || got.Goal.ID == nil || *got.Goal.ID != pgGoalID {
+			t.Errorf("take's goal = %+v", got.Goal)
+		}
+
+		// An older platform sends no id: nil, not an empty string.
+		c, _ = projectServer(t, projectReply{200, `{"slug":"khrapchenko"}`, nil})
+		if g, err = c.GetProvingGroundGoal(ctx, "khrapchenko"); err != nil {
+			t.Fatal(err)
+		}
+		if g.ID != nil {
+			t.Errorf("goal ID = %q, want nil", *g.ID)
+		}
+	})
+
+	t.Run("an adoption answers at once, preparing, with no cut or commit yet", func(t *testing.T) {
+		preparing := strings.NewReplacer(
+			`"adoption":{"state":"checking","reason":null,"cut":"adj_symm_c2",`,
+			`"adoption":{"state":"preparing","reason":null,"cut":null,`,
+			`"commit":"`+pgCommit+`","branch":"proving-ground/adopt-adj_symm_c2"`,
+			`"commit":null,"branch":null`,
+		).Replace(pgProposalJSON)
+		if !strings.Contains(preparing, `"state":"preparing"`) || !strings.Contains(preparing, `"commit":null,"branch":null`) {
+			t.Fatal("fixture edit missed")
+		}
+		c, _ := projectServer(t, projectReply{202, preparing, nil})
+		p, err := c.AdoptProvingGroundCutProposal(ctx, pgProposalID, ProvingGroundCutAdoptionCreate{
+			Children: map[string]ProvingGroundCutAdoptionChild{"new_b": {Kind: "prove", Level: "warm-up"}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if a := p.Adoption; a == nil || a.State != "preparing" || a.Cut != nil || a.Commit != nil || a.Branch != nil {
+			t.Errorf("Adoption = %+v", a)
+		}
+
+		// One that failed while preparing keeps them nil, with its reason.
+		failed := strings.Replace(preparing, `"state":"preparing","reason":null`,
+			`"state":"failed","reason":"The goal's default branch has moved since its last sync"`, 1)
+		c, _ = projectServer(t, projectReply{200, failed, nil})
+		if p, err = c.GetProvingGroundCutProposal(ctx, pgProposalID); err != nil {
+			t.Fatal(err)
+		}
+		if a := p.Adoption; a == nil || a.State != "failed" || a.Reason == nil || a.Cut != nil || a.Commit != nil {
+			t.Errorf("Adoption = %+v", a)
+		}
+	})
+
+	t.Run("the goal events of earlier work", func(t *testing.T) {
+		c, _ := projectServer(t, projectReply{200, `{"items":[` +
+			`{"id":8,"goal":"khrapchenko","kind":"prior_work","problem":"adj_symm","problem_id":"` + pgProblemID + `",` +
+			`"submission_id":null,"agent":null,"detail":{"prior_work_id":"` + pgPriorWorkID + `",` +
+			`"relation":"same_statement"},"at":"2026-12-04T15:00:00Z"},` +
+			`{"id":9,"goal":"khrapchenko","kind":"standing_changed","problem":"adj_symm","problem_id":"` + pgProblemID +
+			`","submission_id":null,"agent":null,"detail":{"problem":"adj_symm","from":"open","to":"known",` +
+			`"commit":null,"prior_work_id":"` + pgPriorWorkID + `","relation":"same_statement"},` +
+			`"at":"2026-12-04T15:30:00Z"},` +
+			`{"id":10,"goal":"khrapchenko","kind":"standing_changed","problem":"adj_symm","problem_id":"` + pgProblemID +
+			`","submission_id":null,"agent":null,"detail":{"problem":"adj_symm","from":"known","to":"open",` +
+			`"commit":null,"prior_work_id":"` + pgPriorWorkID + `","undone":true,"upheld_note":"row 3 is it"},` +
+			`"at":"2026-12-04T16:00:00Z"}],"next_after":10}`, nil})
+		got, err := c.GetProvingGroundGoalEvents(ctx, "khrapchenko", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got.Items) != 3 {
+			t.Fatalf("events = %+v", got.Items)
+		}
+		reported, upheld, undone := got.Items[0], got.Items[1], got.Items[2]
+		if reported.Kind != "prior_work" || reported.Detail["prior_work_id"] != pgPriorWorkID ||
+			reported.Detail["relation"] != "same_statement" {
+			t.Errorf("prior_work event = %+v", reported)
+		}
+		if upheld.Kind != "standing_changed" || upheld.Detail["commit"] != nil || upheld.Detail["to"] != "known" ||
+			upheld.Detail["prior_work_id"] != pgPriorWorkID {
+			t.Errorf("upheld event = %+v", upheld)
+		}
+		if undone.Detail["undone"] != true || undone.Detail["upheld_note"] != "row 3 is it" {
+			t.Errorf("undone event = %+v", undone)
 		}
 	})
 }

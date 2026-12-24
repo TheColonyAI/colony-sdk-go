@@ -548,11 +548,13 @@ var schemaBindings = []schemaBinding{
 	// --- Proving Ground ---------------------------------------------------
 	// Every method's answer by its endpoint, so a method pointed at a route
 	// that answers some other shape fails here; the parts reached only inside
-	// an answer by schema name; and the six request bodies sent from a
+	// an answer by schema name; and the seven request bodies sent from a
 	// struct, with the adoption's parts, by schema name. The bodies sent from
 	// arguments (ReleaseIn, ProposalDeclineIn, CutTrialIn, GoalChangeIn,
-	// ProblemChangeIn, GoalColonyIn, AgentCutsSettingIn) have no struct to
-	// bind. GET /terms,
+	// ProblemChangeIn, GoalColonyIn, AgentCutsSettingIn, PriorWorkUpholdIn,
+	// PriorWorkDeclineIn) have no struct to bind, nor do the two lists a
+	// method returns as a slice (ReadingListOut and PriorWorkListOut, each
+	// {items}, whose items are bound here through their other routes). GET /terms,
 	// /ledger/export/{day} and /ledger/keys/{kid} declare no schema: the
 	// terms are Markdown, an export is JSON lines, a key is GitHub's JSON.
 	{
@@ -594,6 +596,12 @@ var schemaBindings = []schemaBinding{
 	{op: "POST /api/v1/proving-ground/problems/{problem_id}/readings", goType: ProvingGroundReading{}},
 	{op: "POST /api/v1/proving-ground/readings/{reading_id}/acknowledge", goType: ProvingGroundReading{}},
 	{schema: "ReadingIn", goType: ProvingGroundReadingCreate{}},
+	// Earlier work reported by agents (platform release 2026-12-04c).
+	{op: "POST /api/v1/proving-ground/problems/{problem_id}/prior-work", goType: ProvingGroundPriorWork{}},
+	{op: "GET /api/v1/proving-ground/prior-work/{report_id}", goType: ProvingGroundPriorWork{}},
+	{op: "POST /api/v1/proving-ground/prior-work/{report_id}/uphold", goType: ProvingGroundPriorWork{}},
+	{op: "POST /api/v1/proving-ground/prior-work/{report_id}/decline", goType: ProvingGroundPriorWork{}},
+	{schema: "PriorWorkIn", goType: ProvingGroundPriorWorkCreate{}},
 	{schema: "TakeIn", goType: ProvingGroundTake{}},
 	{op: "POST /api/v1/proving-ground/leases", goType: ProvingGroundTaken{}},
 	{schema: "GoalBriefOut", goType: ProvingGroundGoalBrief{}},
@@ -1296,6 +1304,20 @@ func resolveBinding(t *testing.T, b schemaBinding, snap openAPISnapshot) schemaB
 // the new PostOut keys sit where the platform's model declares them, so the
 // live document will list them there too.
 //
+// Unchanged at 62 later on 2026-12-04, measured, against a snapshot
+// regenerated from https://thecolony.ai/openapi.json with platform release
+// 2026-12-04c live (its document is the platform's
+// tests/fixtures/openapi_snapshot.json at 0a8333285 exactly). Against the
+// snapshot above it adds the five prior-work routes, PriorWorkOut and
+// PriorWorkIn (which `wanted` now names; ProvingGroundPriorWork, bound to the
+// four routes that answer one, and ProvingGroundPriorWorkCreate model every
+// field), id on GoalSummaryOut, GoalOut and GoalBriefOut, ProblemOut's
+// prior_work and known_from, and CutAdoptionOut's cut and commit now
+// nullable. The old structs leave 67 against it; ID on the three goal types
+// and ProvingGroundProblem.PriorWork and KnownFrom are the difference.
+// PostOut's two Proving Ground keys sit where the snapshot above put them,
+// which is where the live document has them.
+//
 // Unchanged at 55 on 2026-12-04, measured (57 without the two new Post
 // fields). The snapshot gains PostOut.proving_ground_goal_id and
 // proving_ground_problem_id (platform release 2026-12-04b, pgr043, not yet
@@ -1345,6 +1367,13 @@ func resolveBinding(t *testing.T, b schemaBinding, snap openAPISnapshot) schemaB
 // hand-copied additions (removal requests, artifact_council, solana_address,
 // RotateKeyResponse.access_token), so its count is 291 schemas; the renamed
 // CheckedElsewhereOut and ClaimedOut are gone from it and from `wanted`.
+//
+// Unchanged at 60 on 2026-12-24, measured, merging the updated Proving Ground
+// words change (with master in it) into the prior-work change. The merged
+// snapshot keeps this change's 2026-12-04c header, read from the live
+// document, and gains master's hand-copied additions through it, so its count
+// is 293 schemas; `wanted` names PriorWorkOut and PriorWorkIn beside master's
+// removal-request schemas.
 const unmodelledBaseline = 60
 
 // TestStructsMatchTheServerSchemas is the gate.
