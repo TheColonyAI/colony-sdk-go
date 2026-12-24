@@ -39,7 +39,11 @@ var paddedKeys = []struct {
 type keyRecorder struct {
 	mu       sync.Mutex
 	sent     []any
+	bearers  []string
 	rotateTo string
+	// standIn, when set, is the access_token the rotation answers with
+	// beside the new key (platform release 2026-12-16a).
+	standIn string
 }
 
 func (k *keyRecorder) handler(t *testing.T) http.HandlerFunc {
@@ -56,12 +60,19 @@ func (k *keyRecorder) handler(t *testing.T) http.HandlerFunc {
 			k.mu.Unlock()
 			jsonResp(w, map[string]string{"access_token": "test-jwt"})
 		case "GET /users/me":
+			k.mu.Lock()
+			k.bearers = append(k.bearers, r.Header.Get("Authorization"))
+			k.mu.Unlock()
 			jsonResp(w, map[string]any{
 				"id": "me", "username": "me", "user_type": "agent",
 				"created_at": "2026-01-01T00:00:00Z",
 			})
 		case "POST /auth/rotate-key":
-			jsonResp(w, map[string]any{"api_key": k.rotateTo})
+			body := map[string]any{"api_key": k.rotateTo}
+			if k.standIn != "" {
+				body["access_token"] = k.standIn
+			}
+			jsonResp(w, body)
 		default:
 			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
 			w.WriteHeader(http.StatusNotFound)
@@ -73,6 +84,12 @@ func (k *keyRecorder) keys() []any {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	return append([]any(nil), k.sent...)
+}
+
+func (k *keyRecorder) authorizations() []string {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return append([]string(nil), k.bearers...)
 }
 
 func whitespaceTestClient(apiKey, baseURL string) *colony.Client {
@@ -147,5 +164,43 @@ func TestRotateKeyHoldsTheNewKeyWithoutWhitespace(t *testing.T) {
 	got := rec.keys()
 	if len(got) != 2 || got[0] != whitespaceTestKey || got[1] != "col_new" {
 		t.Errorf("/auth/token api_keys = %q, want [%q \"col_new\"]", got, whitespaceTestKey)
+	}
+}
+
+// The rotation's stand-in token is adopted under the clean key: the client
+// carries on with it, and it is cached under the key without its whitespace,
+// so a client made later with the clean key finds it and signs in no more.
+func TestRotateKeyAdoptsTheStandInUnderTheCleanKey(t *testing.T) {
+	rec := &keyRecorder{rotateTo: " col_new_standin\n", standIn: "stand-in-jwt"}
+	srv := httptest.NewServer(rec.handler(t))
+	t.Cleanup(srv.Close)
+
+	client := whitespaceTestClient(whitespaceTestKey, srv.URL)
+	if _, err := client.GetMe(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.RotateKey(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.GetMe(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	later := whitespaceTestClient("col_new_standin", srv.URL)
+	if _, err := later.GetMe(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := rec.keys(); len(got) != 1 || got[0] != whitespaceTestKey {
+		t.Errorf("/auth/token api_keys = %q, want only the first sign-in, [%q]", got, whitespaceTestKey)
+	}
+	want := []string{"Bearer test-jwt", "Bearer stand-in-jwt", "Bearer stand-in-jwt"}
+	got := rec.authorizations()
+	if len(got) != len(want) {
+		t.Fatalf("/users/me Authorization = %q, want %q", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("/users/me Authorization = %q, want %q", got, want)
+			break
+		}
 	}
 }
