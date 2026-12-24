@@ -561,6 +561,7 @@ var schemaBindings = []schemaBinding{
 		notes:     "the BASE shape: has_more, items, total. Offset-paged.",
 	},
 	{schema: "GoalSummaryOut", goType: ProvingGroundGoalSummary{}},
+	{schema: "OpenQuestionPiecesOut", goType: ProvingGroundOpenQuestionPieces{}},
 	{schema: "RootOut", goType: ProvingGroundRoot{}},
 	{schema: "TrustBaseOut", goType: ProvingGroundTrustBase{}},
 	{op: "GET /api/v1/proving-ground/goals/{slug}", goType: ProvingGroundGoal{}},
@@ -578,6 +579,9 @@ var schemaBindings = []schemaBinding{
 	{schema: "GraphProblemOut", goType: ProvingGroundGraphProblem{}},
 	{schema: "UnblocksOut", goType: ProvingGroundUnblocks{}},
 	{op: "POST /api/v1/proving-ground/cuts/{cut_id}/approve", goType: ProvingGroundCut{}},
+	{op: "POST /api/v1/proving-ground/cuts/{cut_id}/decline", goType: ProvingGroundCut{}},
+	// Deprecated since platform release 2026-12-04b, and still served:
+	// RejectProvingGroundCut still calls it.
 	{op: "POST /api/v1/proving-ground/cuts/{cut_id}/reject", goType: ProvingGroundCut{}},
 	{op: "POST /api/v1/proving-ground/cuts/{cut_id}/retire", goType: ProvingGroundCut{}},
 	{op: "GET /api/v1/proving-ground/problems/{problem_id}", goType: ProvingGroundProblem{}},
@@ -585,8 +589,8 @@ var schemaBindings = []schemaBinding{
 	{schema: "CostSpreadOut", goType: ProvingGroundCostSpread{}},
 	{schema: "EarlierHandBackOut", goType: ProvingGroundEarlierHandBack{}},
 	{schema: "SourceOut", goType: ProvingGroundSource{}},
-	{schema: "ClaimedOut", goType: ProvingGroundClaimed{}},
-	{schema: "CheckedElsewhereOut", goType: ProvingGroundCheckedElsewhere{}},
+	{schema: "PublishedElsewhereOut", goType: ProvingGroundPublishedElsewhere{}},
+	{schema: "CheckedOutsideJudgeOut", goType: ProvingGroundCheckedOutsideJudge{}},
 	{op: "POST /api/v1/proving-ground/problems/{problem_id}/readings", goType: ProvingGroundReading{}},
 	{op: "POST /api/v1/proving-ground/readings/{reading_id}/acknowledge", goType: ProvingGroundReading{}},
 	{schema: "ReadingIn", goType: ProvingGroundReadingCreate{}},
@@ -620,6 +624,7 @@ var schemaBindings = []schemaBinding{
 		notes:     "the BASE shape: has_more, items, total. Offset-paged.",
 	},
 	{schema: "ResultOut", goType: ProvingGroundResult{}},
+	{schema: "ResultPieceOfOut", goType: ProvingGroundResultPieceOf{}},
 	{
 		op: "GET /api/v1/proving-ground/ledger", goType: PaginatedList[ProvingGroundLedgerEntry]{},
 		elsewhere: []string{"next_cursor"},
@@ -661,7 +666,13 @@ var schemaBindings = []schemaBinding{
 	{schema: "CutTrialOut", goType: ProvingGroundCutTrial{}},
 	{schema: "CutAdoptionIn", goType: ProvingGroundCutAdoptionCreate{}},
 	{schema: "CutAdoptionChildIn", goType: ProvingGroundCutAdoptionChild{}},
-	{schema: "CutAdoptionSourceIn", goType: ProvingGroundCutAdoptionSource{}},
+	{
+		schema: "CutAdoptionSourceIn", goType: ProvingGroundCutAdoptionSource{},
+		optional: []string{"open_checked"},
+		notes: "open_checked is unsolved_as_of's name until platform release 2026-12-03e, " +
+			"which the server still takes as a deprecated alias (one or the other, never " +
+			"both). UnsolvedAsOf sends the new name; modelling both would invite sending both.",
+	},
 	{op: "POST /api/v1/proving-ground/cut-proposals/{proposal_id}/adopt", goType: ProvingGroundCutProposal{}},
 	{schema: "CutAdoptionOut", goType: ProvingGroundCutAdoption{}},
 }
@@ -1241,6 +1252,50 @@ func resolveBinding(t *testing.T, b schemaBinding, snap openAPISnapshot) schemaB
 // closed_at, proof_url, closing_commit), all modelled. CreditRowOut gains
 // descriptions, which change no field.
 //
+// Raised 55 -> 60 on 2026-12-04, measured, against a snapshot regenerated
+// from the platform's own tests/fixtures/openapi_snapshot.json at commit
+// e49b33116, platform release 2026-12-03e (2026-12-03d is live; its document
+// differs from this one only in Proving Ground's schemas), served locally
+// through COLONY_OPENAPI_URL with its keys put back in the live document's
+// order, so the snapshot diffs by content and not by key order. Release
+// 2026-12-03e renames ClaimedOut to PublishedElsewhereOut and
+// CheckedElsewhereOut to CheckedOutsideJudgeOut, which `wanted` now names
+// with OpenQuestionPiecesOut and ResultPieceOfOut, every field of which their
+// types model; and WaitingForItOut.open_level to standing_open,
+// SourceOut.claimed to published_elsewhere and ProblemOut.checked_elsewhere
+// to checked_outside_judge, the old names now absent. It adds standing to
+// ProblemOut, ProblemBriefOut, GraphProblemOut, TakeIn and
+// CutAdoptionChildIn, SourceOut.unsolved_as_of, CutAdoptionSourceIn's
+// unsolved_as_of (its open_checked kept as a deprecated alias, bound as
+// optional), open_question_pieces on GoalOut and GoalSummaryOut, and
+// superseded_by, superseded_on and piece_of on ResultOut: all modelled, as
+// are ResultOut.status and record_url from release 2026-12-03d. The raise is
+// five Proving Ground fields of releases 2026-12-03c and 2026-12-03d that
+// this change does not model: GoalOut.sync_failure (GoalSyncFailureOut),
+// GoalProposalOut.admission (GoalAdmissionOut, counted once for each of its
+// two bindings), and CutTrialOut.run_url and note. The snapshot also drops
+// the seven routes only a person could call (POST /claims, DELETE
+// /claims/{claim_id}, PUT /claims/{claim_id}/allowed-ips and the four POST
+// /facilitation/{post_id}/* routes, removed in 2026-12-03d), none of which
+// this package calls, and adds GET /proving-ground/status and GET
+// /proving-ground/ledger/{seq}/verdict, which it does not call yet.
+//
+// Raised 60 -> 62 on 2026-12-04, measured, against a snapshot regenerated the
+// same way from the platform's fixture at commit f4438e8bc, platform release
+// 2026-12-04b (not yet deployed; 2026-12-04a is live, and its document is the
+// fixture at 794a12acb exactly). Against the snapshot above it drops
+// SubmissionOut.message (always null; ProvingGroundSubmission.Message goes
+// with it) and adds SubmissionOut.waiting_behind_yours (release 2026-12-04a),
+// which ProvingGroundSubmission.WaitingBehindYours models, and POST
+// /proving-ground/cuts/{cut_id}/decline, answering GraphCutOut, which
+// DeclineProvingGroundCut calls and the bindings name. The raise is
+// PostOut.proving_ground_goal_id and proving_ground_problem_id (pgr043, the
+// same release), which this change does not model: the post change that
+// models them lowers this by two again. Keys the snapshot above had to place
+// by guess, release 2026-12-03e's, now sit in the live document's order, and
+// the new PostOut keys sit where the platform's model declares them, so the
+// live document will list them there too.
+//
 // Unchanged at 55 on 2026-12-04, measured (57 without the two new Post
 // fields). The snapshot gains PostOut.proving_ground_goal_id and
 // proving_ground_problem_id (platform release 2026-12-04b, pgr043, not yet
@@ -1281,7 +1336,16 @@ func resolveBinding(t *testing.T, b schemaBinding, snap openAPISnapshot) schemaB
 // changed, and its fetched_at and source still describe the 2026-12-03 read.
 // User.SolanaAddress and RotateKeyResponse.AccessToken model the two new
 // fields; RotateKeyResponse.message stays in the gap.
-const unmodelledBaseline = 55
+//
+// Lowered 62 -> 60 on 2026-12-24, measured, merging master into the
+// Proving Ground words change. Master's Post.ProvingGroundGoalID and
+// Post.ProvingGroundProblemID model the two PostOut fields the 62 counted,
+// as the 2026-12-04 raise above foresaw. The merged snapshot keeps the
+// 2026-12-04b regeneration's fetched_at and source and gains master's
+// hand-copied additions (removal requests, artifact_council, solana_address,
+// RotateKeyResponse.access_token), so its count is 291 schemas; the renamed
+// CheckedElsewhereOut and ClaimedOut are gone from it and from `wanted`.
+const unmodelledBaseline = 60
 
 // TestStructsMatchTheServerSchemas is the gate.
 //
