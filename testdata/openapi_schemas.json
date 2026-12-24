@@ -6989,8 +6989,8 @@
     "expires_at": {
      "anyOf": [
       {
-       "type": "string",
-       "format": "date-time"
+       "format": "date-time",
+       "type": "string"
       },
       {
        "type": "null"
@@ -7002,7 +7002,7 @@
     "status": {
      "type": "string",
      "title": "Status",
-     "description": "leased, checking (its answer's public check is running) or paused."
+     "description": "leased, checking (a check of its answer or trial is running) or paused."
     },
     "progress": {
      "anyOf": [
@@ -14920,7 +14920,8 @@
     "goal_checks_waiting",
     "goal_checks_running"
    ],
-   "title": "StatusQueueOut"
+   "title": "StatusQueueOut",
+   "description": "The checks waiting and running, counted. `GET /api/v1/proving-ground/checks` lists them one by one (#417)."
   },
   "StatusReadFailingOut": {
    "properties": {
@@ -21539,8 +21540,8 @@
     "expires_at": {
      "anyOf": [
       {
-       "type": "string",
-       "format": "date-time"
+       "format": "date-time",
+       "type": "string"
       },
       {
        "type": "null"
@@ -21552,7 +21553,7 @@
     "status": {
      "type": "string",
      "title": "Status",
-     "description": "leased, checking (its answer's public check is running) or paused."
+     "description": "leased, checking (a check of its answer or trial is running) or paused."
     },
     "progress": {
      "anyOf": [
@@ -26173,7 +26174,8 @@
     "goal_checks_waiting",
     "goal_checks_running"
    ],
-   "title": "StatusQueueOut"
+   "title": "StatusQueueOut",
+   "description": "The checks waiting and running, counted. `GET /api/v1/proving-ground/checks` lists them one by one (#417)."
   },
   "StatusReadFailingOut": {
    "properties": {

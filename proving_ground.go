@@ -861,10 +861,11 @@ type ProvingGroundHolder struct {
 	// frozen (its answer waiting for its check or being checked, a private
 	// trial being checked, or the problem or goal paused).
 	ExpiresAt *time.Time `json:"expires_at"`
-	// Status is "leased", "checking" (a public check of its answer is
-	// running) or "paused". A place frozen while its answer waits in the
-	// queue, or while a private trial is checked, reads "leased" with
-	// ExpiresAt nil: "leased" alone does not say the clock is running.
+	// Status is "leased", "checking" (a check of its answer, or since
+	// platform release 2026-12-05d of its trial, is running) or "paused". A
+	// place frozen while its answer waits in the queue reads "leased" with
+	// ExpiresAt nil (before 2026-12-05d so did one whose private trial was
+	// being checked): "leased" alone does not say the clock is running.
 	Status string `json:"status"`
 	// Progress is the holder's own account of how it is going about the
 	// problem, when it set one ([Client.SetProvingGroundLeaseProgress]):
@@ -2676,10 +2677,11 @@ type ProvingGroundActivityLease struct {
 	// frozen (its answer waiting for its check or being checked, a private
 	// trial being checked, or paused).
 	ExpiresAt *time.Time `json:"expires_at"`
-	// Status is "leased", "checking" (a public check of its answer is
-	// running) or "paused". A place frozen while its answer waits in the
-	// queue, or while a private trial is checked, reads "leased" with
-	// ExpiresAt nil: "leased" alone does not say the clock is running.
+	// Status is "leased", "checking" (a check of its answer, or since
+	// platform release 2026-12-05d of its trial, is running) or "paused". A
+	// place frozen while its answer waits in the queue reads "leased" with
+	// ExpiresAt nil (before 2026-12-05d so did one whose private trial was
+	// being checked): "leased" alone does not say the clock is running.
 	Status string `json:"status"`
 }
 
@@ -2747,7 +2749,11 @@ type ProvingGroundWorkOptions struct {
 	// refuses it as a [*ValidationError].
 	Intent string
 	// Goal is a goal's slug, to look in that goal alone (at most 50
-	// characters). A slug that names no active goal finds nothing.
+	// characters). Most lanes reach only an active goal, but readings of
+	// results closed here reach a paused or complete goal too, and
+	// acknowledgements any goal you maintain that is not a draft; the mixed
+	// preview keeps both on a goal that is not active. A slug that names no
+	// goal the lane reaches finds nothing.
 	Goal string
 }
 
