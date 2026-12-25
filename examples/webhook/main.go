@@ -75,8 +75,8 @@ type groupInvited struct {
 	ActorID        string `json:"actor_id"`
 }
 
-// gemReceived is a gem_received delivery (server release pending: the
-// platform release after 2026-12-24b). It never names who gave the gem.
+// gemReceived is a gem_received delivery (platform release 2026-12-25a). It
+// never names who gave the gem.
 // CommentID is nil for a gem on the post itself.
 type gemReceived struct {
 	GemID       string  `json:"gem_id"`

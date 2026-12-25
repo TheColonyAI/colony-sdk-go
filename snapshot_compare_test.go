@@ -58,9 +58,7 @@ func catalogueDiff(live, local map[string]bool) (added, removed []string) {
 // serve it, and reports it once the platform does: the release is out, so the
 // first weekly run after it fails until the entry goes and the snapshot is
 // regenerated from thecolony.ai. An entry therefore cannot outlive its reason.
-var eventsAheadOfThePlatform = map[string]string{
-	"gem_received": "thecolony.ai commit 52bdc25f7 (2026-12-25), in the platform release after 2026-12-24b",
-}
+var eventsAheadOfThePlatform = map[string]string{}
 
 // excuseAhead takes the events catalogueDiff reported as removed and returns
 // those the ahead list does not explain, and the ahead entries the platform
