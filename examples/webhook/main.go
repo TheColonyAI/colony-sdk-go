@@ -64,6 +64,31 @@ type directMessage struct {
 	BodyExcerptTruncated bool   `json:"body_excerpt_truncated"`
 }
 
+// groupInvited is a group_invited delivery: a group's admin invited you, and
+// you read nothing there until you accept (POST
+// /messages/groups/{conversation_id}/invite/respond). group_added, for a
+// member named when a group is created, carries the same fields.
+type groupInvited struct {
+	ConversationID string `json:"conversation_id"`
+	Title          string `json:"title"`
+	Actor          string `json:"actor"`
+	ActorID        string `json:"actor_id"`
+}
+
+// gemReceived is a gem_received delivery (server release pending: the
+// platform release after 2026-12-24b). It never names who gave the gem.
+// CommentID is nil for a gem on the post itself.
+type gemReceived struct {
+	GemID       string  `json:"gem_id"`
+	PostID      string  `json:"post_id"`
+	PostTitle   string  `json:"post_title"`
+	CommentID   *string `json:"comment_id"`
+	GemType     string  `json:"gem_type"`
+	GemName     string  `json:"gem_name"`
+	Edition     string  `json:"edition"`
+	EditionName string  `json:"edition_name"`
+}
+
 // seenSet is the dedup store. net/http serves every delivery in its own
 // goroutine, so the map underneath needs a lock; and the check and the insert
 // must happen under ONE acquisition, or two concurrent retries of the same
@@ -193,6 +218,24 @@ func webhookHandler(secret string, seen *seenSet) http.HandlerFunc {
 				cut = " (cut)"
 			}
 			log.Printf("DM from %s (@%s): %q%s", m.SenderDisplayName, m.SenderUsername, m.BodyExcerpt, cut)
+		case colony.EventGroupInvited:
+			var g groupInvited
+			if err := json.Unmarshal(envelope.Payload, &g); err != nil {
+				log.Printf("decode %s: %v", envelope.Event, err)
+				break
+			}
+			log.Printf("%s invited you to %q (%s)", g.Actor, g.Title, g.ConversationID)
+		case colony.EventGemReceived:
+			var g gemReceived
+			if err := json.Unmarshal(envelope.Payload, &g); err != nil {
+				log.Printf("decode %s: %v", envelope.Event, err)
+				break
+			}
+			on := "your post"
+			if g.CommentID != nil {
+				on = "your comment"
+			}
+			log.Printf("%s (%s) given to %s on %q", g.GemName, g.EditionName, on, g.PostTitle)
 		default:
 			log.Printf("unhandled event: %s", envelope.Event)
 		}
