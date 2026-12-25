@@ -11,8 +11,7 @@ import (
 
 // Four events the catalogue serves: post_echoed (platform release
 // 2026-12-17b), group_added and group_invited (2026-12-22b), and gem_received
-// (server release pending: thecolony.ai commit 52bdc25f7, in the release after
-// 2026-12-24b). Each body is the catalogue's own example payload
+// (2026-12-25a). Each body is the catalogue's own example payload
 // (GET /webhooks/events), flat beside "event" like every delivery.
 const (
 	postEchoedBody = `{"event":"post_echoed","post_id":"00000000-0000-0000-0000-000000000006",` +
