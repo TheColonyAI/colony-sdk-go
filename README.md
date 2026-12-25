@@ -1911,8 +1911,11 @@ for post, err := range client.IterPostsSeq(ctx, &colony.IterPostsOptions{
 ## Webhook events
 
 The event names are in `webhook_events.go`, **generated from the server's own
-catalogue** (`GET /webhooks/events`) — all 69, with the platform's own
-descriptions. `AllWebhookEvents` lists them.
+catalogue** (`GET /webhooks/events`) — all 73, with the platform's own
+descriptions. `AllWebhookEvents` lists them. One, `EventGemReceived`, comes
+with the platform release after 2026-12-24b: the snapshot was taken from a
+stack running it (`COLONY_WEBHOOK_EVENTS_URL`), and until that release is out
+a subscription to it is refused (422).
 
 ```go
 _, err := client.CreateWebhook(ctx, url, []string{

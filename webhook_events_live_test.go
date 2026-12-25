@@ -56,6 +56,9 @@ func TestCatalogueSnapshotIsCurrent(t *testing.T) {
 	// The weekly job and the control must run the SAME comparator, or the
 	// control certifies a different instrument than the one it gates.
 	added, removed := catalogueDiff(live, local)
+	// Events the snapshot holds ahead of a release, each named with its
+	// release in eventsAheadOfThePlatform (snapshot_compare_test.go).
+	removed, stale := excuseAhead(removed, live, eventsAheadOfThePlatform)
 
 	if len(added) > 0 {
 		t.Errorf("the platform serves %d event(s) the snapshot does not know "+
@@ -65,5 +68,10 @@ func TestCatalogueSnapshotIsCurrent(t *testing.T) {
 	if len(removed) > 0 {
 		t.Errorf("the snapshot has %d event(s) the platform no longer serves:\n  %s",
 			len(removed), strings.Join(removed, "\n  "))
+	}
+	if len(stale) > 0 {
+		t.Errorf("the platform now serves %d event(s) eventsAheadOfThePlatform still "+
+			"excuses — remove the entries and run `go generate ./...` against thecolony.ai:\n  %s",
+			len(stale), strings.Join(stale, "\n  "))
 	}
 }

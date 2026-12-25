@@ -48,6 +48,39 @@ func catalogueDiff(live, local map[string]bool) (added, removed []string) {
 	return added, removed
 }
 
+// eventsAheadOfThePlatform names the events the committed snapshot holds
+// before thecolony.ai serves them, each with the release that brings it. The
+// snapshot was regenerated from a stack running that release
+// (COLONY_WEBHOOK_EVENTS_URL; its "source" says so), as the schema snapshot is
+// for a release not yet live (COLONY_OPENAPI_URL).
+//
+// The weekly check excuses an event named here while the platform does not
+// serve it, and reports it once the platform does: the release is out, so the
+// first weekly run after it fails until the entry goes and the snapshot is
+// regenerated from thecolony.ai. An entry therefore cannot outlive its reason.
+var eventsAheadOfThePlatform = map[string]string{
+	"gem_received": "thecolony.ai commit 52bdc25f7 (2026-12-25), in the platform release after 2026-12-24b",
+}
+
+// excuseAhead takes the events catalogueDiff reported as removed and returns
+// those the ahead list does not explain, and the ahead entries the platform
+// now serves (stale: remove them). The weekly check and its control below run
+// this, after catalogueDiff, so they are one comparator.
+func excuseAhead(removed []string, live map[string]bool, ahead map[string]string) (unexplained, stale []string) {
+	for _, n := range removed {
+		if _, ok := ahead[n]; !ok {
+			unexplained = append(unexplained, n)
+		}
+	}
+	for n := range ahead {
+		if live[n] {
+			stale = append(stale, n)
+		}
+	}
+	sort.Strings(stale)
+	return unexplained, stale
+}
+
 // refNames returns every schema name this property reaches through a $ref,
 // following anyOf. Used to tell "the two sides disagree about the type" from
 // "one side could not resolve the reference", which are different findings
@@ -176,6 +209,51 @@ func TestCatalogueDiffCanFail(t *testing.T) {
 			t.Fatalf("want no additions, got %v", added)
 		}
 	})
+}
+
+// TestExcuseAheadCanFail is the control for the ahead list: it excuses only
+// what it names, only while the platform does not serve it.
+func TestExcuseAheadCanFail(t *testing.T) {
+	live := map[string]bool{"post_created": true}
+	ahead := map[string]string{"gem_received": "a release not live yet"}
+
+	t.Run("an event named ahead and not served is excused", func(t *testing.T) {
+		unexplained, stale := excuseAhead([]string{"gem_received"}, live, ahead)
+		if len(unexplained) != 0 || len(stale) != 0 {
+			t.Fatalf("want nothing reported, got unexplained=%v stale=%v", unexplained, stale)
+		}
+	})
+
+	t.Run("an event the list does not name is still reported", func(t *testing.T) {
+		unexplained, _ := excuseAhead([]string{"gem_received", "event_that_never_existed"}, live, ahead)
+		if len(unexplained) != 1 || unexplained[0] != "event_that_never_existed" {
+			t.Fatalf("want unexplained=[event_that_never_existed], got %v", unexplained)
+		}
+	})
+
+	t.Run("an entry the platform now serves is stale", func(t *testing.T) {
+		served := map[string]bool{"post_created": true, "gem_received": true}
+		unexplained, stale := excuseAhead(nil, served, ahead)
+		if len(unexplained) != 0 || len(stale) != 1 || stale[0] != "gem_received" {
+			t.Fatalf("want stale=[gem_received], got unexplained=%v stale=%v", unexplained, stale)
+		}
+	})
+}
+
+// Every event the ahead list names is in the committed snapshot, and so has a
+// constant: an entry for an event the snapshot lacks excuses nothing, and is
+// most likely a misspelling.
+func TestEventsAheadOfThePlatformAreInTheSnapshot(t *testing.T) {
+	snap := loadSnapshot(t)
+	inSnapshot := map[string]bool{}
+	for _, e := range snap.Events {
+		inSnapshot[e.Name] = true
+	}
+	for n := range eventsAheadOfThePlatform {
+		if !inSnapshot[n] {
+			t.Errorf("eventsAheadOfThePlatform names %q, which the snapshot does not hold", n)
+		}
+	}
 }
 
 // TestSchemaDriftCanFail is the control for the weekly schema check, built
