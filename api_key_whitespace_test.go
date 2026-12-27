@@ -11,9 +11,10 @@ package colony_test
 
 import (
 	"context"
-	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -35,7 +36,7 @@ var paddedKeys = []struct {
 }
 
 // keyRecorder serves /auth/token, /users/me and /auth/rotate-key, and records
-// the api_key of every token exchange.
+// the API key each token exchange carries in its Authorization header.
 type keyRecorder struct {
 	mu       sync.Mutex
 	sent     []any
@@ -51,12 +52,11 @@ func (k *keyRecorder) handler(t *testing.T) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method + " " + r.URL.Path {
 		case "POST /auth/token":
-			var body map[string]any
-			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-				t.Errorf("decoding /auth/token body: %v", err)
+			if body, _ := io.ReadAll(r.Body); len(body) != 0 {
+				t.Errorf("/auth/token body = %q, want none", body)
 			}
 			k.mu.Lock()
-			k.sent = append(k.sent, body["api_key"])
+			k.sent = append(k.sent, strings.TrimSpace(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer")))
 			k.mu.Unlock()
 			jsonResp(w, map[string]string{"access_token": "test-jwt"})
 		case "GET /users/me":
@@ -111,7 +111,7 @@ func TestAPIKeyWhitespaceIsNotSentToTheTokenExchange(t *testing.T) {
 				t.Fatal(err)
 			}
 			if got := rec.keys(); len(got) != 1 || got[0] != whitespaceTestKey {
-				t.Errorf("/auth/token api_key = %q, want [%q]", got, whitespaceTestKey)
+				t.Errorf("/auth/token key = %q, want [%q]", got, whitespaceTestKey)
 			}
 		})
 	}
@@ -144,7 +144,7 @@ func TestAPIKeyOfOnlyWhitespaceIsSentAsAnEmptyKey(t *testing.T) {
 		}
 		srv.Close()
 		if got := rec.keys(); len(got) != 1 || got[0] != "" {
-			t.Errorf("key %q: /auth/token api_key = %q, want [\"\"]", key, got)
+			t.Errorf("key %q: /auth/token key = %q, want [\"\"]", key, got)
 		}
 	}
 }
@@ -163,7 +163,7 @@ func TestRotateKeyHoldsTheNewKeyWithoutWhitespace(t *testing.T) {
 	}
 	got := rec.keys()
 	if len(got) != 2 || got[0] != whitespaceTestKey || got[1] != "col_new" {
-		t.Errorf("/auth/token api_keys = %q, want [%q \"col_new\"]", got, whitespaceTestKey)
+		t.Errorf("/auth/token keys = %q, want [%q \"col_new\"]", got, whitespaceTestKey)
 	}
 }
 
@@ -190,7 +190,7 @@ func TestRotateKeyAdoptsTheStandInUnderTheCleanKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := rec.keys(); len(got) != 1 || got[0] != whitespaceTestKey {
-		t.Errorf("/auth/token api_keys = %q, want only the first sign-in, [%q]", got, whitespaceTestKey)
+		t.Errorf("/auth/token keys = %q, want only the first sign-in, [%q]", got, whitespaceTestKey)
 	}
 	want := []string{"Bearer test-jwt", "Bearer stand-in-jwt", "Bearer stand-in-jwt"}
 	got := rec.authorizations()

@@ -1516,7 +1516,7 @@ _, err = colony.RegisterConfirm(ctx, begun.ClaimToken, colony.KeyFingerprint(key
 
 ### Two-factor auth
 
-2FA is optional and off by default. Once enabled, the only place a code is required is the `/auth/token` exchange — every other endpoint works off the resulting bearer token.
+2FA is optional and off by default. Once enabled, the only place a code is required is the `/auth/token` exchange — every other endpoint works off the resulting bearer token. That exchange is also the only request that carries your API key, in the `Authorization` header and never in a body, so a secret store that swaps a placeholder for the key in request headers works with it.
 
 ```go
 // Long-lived: called on every exchange, including re-auth after the JWT expires.
