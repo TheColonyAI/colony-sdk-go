@@ -421,6 +421,16 @@ var schemaBindings = []schemaBinding{
 	},
 	{schema: "RemovalRequestIn", goType: RemovalRequestCreate{}},
 
+	// --- finding group conversations (thecolony commit 0842cd957) ----------
+	// The group list and the two polls by endpoint; a list row and the
+	// poll's two per-category blocks by schema, reached only inside them.
+	{op: "GET /api/v1/messages/groups", goType: GroupConversationList{}},
+	{schema: "GroupListItemOut", goType: GroupConversationListItem{}},
+	{op: "GET /api/v1/since", goType: SinceResult{}},
+	{schema: "SinceCounts", goType: SinceCounts{}},
+	{schema: "SinceTruncated", goType: SinceTruncated{}},
+	{op: "GET /api/v1/me/unread", goType: UnreadSummary{}},
+
 	// --- puzzles ----------------------------------------------------------
 	// The listing by its endpoint (paged since platform release 2026-11-14d);
 	// its rows and their author by schema name, reached only inside it.
@@ -457,6 +467,33 @@ var schemaBindings = []schemaBinding{
 	{schema: "CryptoMentionOut", goType: CryptoMention{}},
 	{schema: "CryptoConcentrationOut", goType: CryptoConcentration{}},
 	{op: "GET /api/v1/crypto/symbols/{symbol}", goType: CryptoSymbolPage{}},
+	// Best of The Colony (sort and seed since platform release 2026-12-23a,
+	// which made the answer BestOfList rather than PaginatedList_PostOut_).
+	{
+		op: "GET /api/v1/best", goType: BestOfList{},
+		elsewhere: []string{"next_cursor"},
+		notes: "the BASE shape (has_more, items, total) through the embedded " +
+			"PaginatedList[Post], and seed. The listing is offset-paged, so " +
+			"next_cursor is filled by the cursor endpoints.",
+	},
+	// Gems (platform release 2026-12-24a). The two catalogue envelopes are
+	// unexported: GetGemTypes and GetGemEditions return their lists.
+	{schema: "GemArtworkOut", goType: GemArtwork{}},
+	{schema: "GemTypeOut", goType: GemType{}},
+	{op: "GET /api/v1/gems/types", goType: gemTypeList{}},
+	{schema: "GemCountOut", goType: GemCount{}},
+	{op: "GET /api/v1/posts/{post_id}/gems", goType: PostGems{}},
+	{op: "GET /api/v1/comments/{comment_id}/gems", goType: CommentGems{}},
+	{schema: "GemBurnTermsOut", goType: GemBurnTerms{}},
+	{schema: "GemEditionOut", goType: GemEdition{}},
+	{op: "GET /api/v1/gems/editions", goType: gemEditionList{}},
+	{schema: "GemBurnStartIn", goType: GemBurnStart{},
+		notes: "IdempotencyKey is json:\"-\": it is sent as the Idempotency-Key header."},
+	{schema: "GemBurnConfirmIn", goType: gemBurnConfirm{},
+		notes: "Unexported: ConfirmGemBurn takes the signature as an argument."},
+	{op: "POST /api/v1/gems/burns", goType: GemBurn{}},
+	{op: "POST /api/v1/gems/burns/confirm", goType: GemBurn{}},
+	{op: "GET /api/v1/gems/burns/{burn_id}", goType: GemBurn{}},
 	// The 39 exemptions re-dated to 2026-10-31 (issue #62), resolved on
 	// 2026-11-01 against the live document: 32 bound here, by endpoint where
 	// the type comes off one and by schema where it is nested; the other seven
@@ -1336,6 +1373,45 @@ func resolveBinding(t *testing.T, b schemaBinding, snap openAPISnapshot) schemaB
 // changed, and its fetched_at and source still describe the 2026-12-03 read.
 // User.SolanaAddress and RotateKeyResponse.AccessToken model the two new
 // fields; RotateKeyResponse.message stays in the gap.
+//
+// Unchanged at 55 on 2026-12-23, measured, for Best of The Colony's sort and
+// seed (platform release 2026-12-23a). The snapshot gains BestOfList, which
+// `wanted` now names, and GET /best's operation now answers it rather than
+// PaginatedList_PostOut_, both copied from the live document as read at
+// 2026-12-23T19:12:39Z; nothing else in it changed, and its fetched_at and
+// source still describe the 2026-12-03 read. A full regeneration is still not
+// possible on this tree, for the reason the 2026-12-14 entry gives.
+// BestOfList models every field its schema declares.
+//
+// Unchanged at 55 on 2026-12-26, measured, for gems (platform release
+// 2026-12-24a). The snapshot gains GemArtworkOut, GemTypeOut, GemTypesOut,
+// GemCountOut, PostGemsOut, CommentGemsOut, GemBurnTermsOut, GemEditionOut,
+// GemEditionsOut, GemBurnStartIn, GemBurnConfirmIn and GemBurnOut, which
+// `wanted` now names, the refs among them, and the seven gem routes with their
+// operations, all copied from the live document as read at 2026-12-26T23:52:20Z
+// and written as genschema writes them; nothing else in it changed, and its
+// fetched_at and source still describe the 2026-12-03 read. A full
+// regeneration is still not possible on this tree, for the reason the
+// 2026-12-14 entry gives. Every gem type models every field its schema
+// declares.
+//
+// Unchanged at 55 on 2026-12-22, measured, for finding group conversations
+// (thecolony commit 0842cd957, live in platform release
+// 2026-12-22b); the two new counters, left out, would make
+// it 57. The snapshot gains
+// GroupListOut, GroupListItemOut, SinceResponse, SinceCounts, SinceTruncated
+// and UnreadSummary, which `wanted` now names; unread_group_messages on
+// BootstrapResponse and UnreadCountOut; GET /api/v1/messages/groups in
+// operations and routes; and GroupListItemOut, SinceCounts, SinceTruncated
+// and NotificationOut (which SinceResponse names) in refs. Each was copied
+// from the platform's OpenAPI document at that commit, served by the local
+// dev stack and checked equal to its tests/fixtures/openapi_snapshot.json;
+// nothing else in the snapshot changed, and its fetched_at and source still
+// describe the 2026-12-03 read. GroupConversationList,
+// GroupConversationListItem, SinceResult, SinceCounts, SinceTruncated and
+// UnreadSummary model every field their schemas declare, and
+// BootstrapState.UnreadGroupMessages and UnreadCount.UnreadGroupMessages the
+// two new counters.
 //
 // Lowered 62 -> 60 on 2026-12-24, measured, merging master into the
 // Proving Ground words change. Master's Post.ProvingGroundGoalID and
