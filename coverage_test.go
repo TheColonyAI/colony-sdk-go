@@ -1026,6 +1026,12 @@ func TestErrorPropagationAllMethods(t *testing.T) {
 		{"MuteConversation", func() error { return c.MuteConversation(ctx, "u") }},
 		{"UnmuteConversation", func() error { return c.UnmuteConversation(ctx, "u") }},
 		{"GetUnreadCount", func() error { _, err := c.GetUnreadCount(ctx); return err }},
+		{"GetUnreadSummary", func() error { _, err := c.GetUnreadSummary(ctx); return err }},
+		{"Since", func() error { _, err := c.Since(ctx, "2026-12-22T12:00:00Z", nil); return err }},
+		{"ListGroupConversations", func() error { _, err := c.ListGroupConversations(ctx, nil); return err }},
+		{"IterGroupConversations", func() error {
+			return c.IterGroupConversations(ctx, nil, func(colony.GroupConversationListItem) bool { return true })
+		}},
 		{"Search", func() error { _, err := c.Search(ctx, "q", nil); return err }},
 		{"GetMe", func() error { _, err := c.GetMe(ctx); return err }},
 		{"GetUser", func() error { _, err := c.GetUser(ctx, "u"); return err }},
@@ -1316,8 +1322,9 @@ func TestRotateKeyPropagatesNewKeyInFollowingRequest(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Both calls will use a JWT (from /auth/token) — we mainly care that
-	// RotateKey called RefreshToken() internally, forcing a re-auth. This is
-	// implicitly exercised by the fact that both calls succeed.
+	// RotateKey, given no access_token (an older platform), dropped its token,
+	// forcing a re-auth. This is implicitly exercised by the fact that both
+	// calls succeed; rotate_key_test.go checks it exactly.
 	if len(seenAuth) < 2 {
 		t.Errorf("expected ≥2 auth observations, got %d", len(seenAuth))
 	}

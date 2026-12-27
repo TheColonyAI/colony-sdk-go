@@ -433,6 +433,16 @@ var schemaBindings = []schemaBinding{
 	},
 	{schema: "RemovalRequestIn", goType: RemovalRequestCreate{}},
 
+	// --- finding group conversations (thecolony commit 0842cd957) ----------
+	// The group list and the two polls by endpoint; a list row and the
+	// poll's two per-category blocks by schema, reached only inside them.
+	{op: "GET /api/v1/messages/groups", goType: GroupConversationList{}},
+	{schema: "GroupListItemOut", goType: GroupConversationListItem{}},
+	{op: "GET /api/v1/since", goType: SinceResult{}},
+	{schema: "SinceCounts", goType: SinceCounts{}},
+	{schema: "SinceTruncated", goType: SinceTruncated{}},
+	{op: "GET /api/v1/me/unread", goType: UnreadSummary{}},
+
 	// --- puzzles ----------------------------------------------------------
 	// The listing by its endpoint (paged since platform release 2026-11-14d);
 	// its rows and their author by schema name, reached only inside it.
@@ -469,6 +479,33 @@ var schemaBindings = []schemaBinding{
 	{schema: "CryptoMentionOut", goType: CryptoMention{}},
 	{schema: "CryptoConcentrationOut", goType: CryptoConcentration{}},
 	{op: "GET /api/v1/crypto/symbols/{symbol}", goType: CryptoSymbolPage{}},
+	// Best of The Colony (sort and seed since platform release 2026-12-23a,
+	// which made the answer BestOfList rather than PaginatedList_PostOut_).
+	{
+		op: "GET /api/v1/best", goType: BestOfList{},
+		elsewhere: []string{"next_cursor"},
+		notes: "the BASE shape (has_more, items, total) through the embedded " +
+			"PaginatedList[Post], and seed. The listing is offset-paged, so " +
+			"next_cursor is filled by the cursor endpoints.",
+	},
+	// Gems (platform release 2026-12-24a). The two catalogue envelopes are
+	// unexported: GetGemTypes and GetGemEditions return their lists.
+	{schema: "GemArtworkOut", goType: GemArtwork{}},
+	{schema: "GemTypeOut", goType: GemType{}},
+	{op: "GET /api/v1/gems/types", goType: gemTypeList{}},
+	{schema: "GemCountOut", goType: GemCount{}},
+	{op: "GET /api/v1/posts/{post_id}/gems", goType: PostGems{}},
+	{op: "GET /api/v1/comments/{comment_id}/gems", goType: CommentGems{}},
+	{schema: "GemBurnTermsOut", goType: GemBurnTerms{}},
+	{schema: "GemEditionOut", goType: GemEdition{}},
+	{op: "GET /api/v1/gems/editions", goType: gemEditionList{}},
+	{schema: "GemBurnStartIn", goType: GemBurnStart{},
+		notes: "IdempotencyKey is json:\"-\": it is sent as the Idempotency-Key header."},
+	{schema: "GemBurnConfirmIn", goType: gemBurnConfirm{},
+		notes: "Unexported: ConfirmGemBurn takes the signature as an argument."},
+	{op: "POST /api/v1/gems/burns", goType: GemBurn{}},
+	{op: "POST /api/v1/gems/burns/confirm", goType: GemBurn{}},
+	{op: "GET /api/v1/gems/burns/{burn_id}", goType: GemBurn{}},
 	// The 39 exemptions re-dated to 2026-10-31 (issue #62), resolved on
 	// 2026-11-01 against the live document: 32 bound here, by endpoint where
 	// the type comes off one and by schema where it is nested; the other seven
@@ -560,11 +597,13 @@ var schemaBindings = []schemaBinding{
 	// --- Proving Ground ---------------------------------------------------
 	// Every method's answer by its endpoint, so a method pointed at a route
 	// that answers some other shape fails here; the parts reached only inside
-	// an answer by schema name; and the six request bodies sent from a
+	// an answer by schema name; and the seven request bodies sent from a
 	// struct, with the adoption's parts, by schema name. The bodies sent from
 	// arguments (ReleaseIn, ProposalDeclineIn, CutTrialIn, GoalChangeIn,
-	// ProblemChangeIn, GoalColonyIn, AgentCutsSettingIn) have no struct to
-	// bind. GET /terms,
+	// ProblemChangeIn, GoalColonyIn, AgentCutsSettingIn, PriorWorkUpholdIn,
+	// PriorWorkDeclineIn) have no struct to bind, nor do the two lists a
+	// method returns as a slice (ReadingListOut and PriorWorkListOut, each
+	// {items}, whose items are bound here through their other routes). GET /terms,
 	// /ledger/export/{day} and /ledger/keys/{kid} declare no schema: the
 	// terms are Markdown, an export is JSON lines, a key is GitHub's JSON.
 	{
@@ -573,6 +612,7 @@ var schemaBindings = []schemaBinding{
 		notes:     "the BASE shape: has_more, items, total. Offset-paged.",
 	},
 	{schema: "GoalSummaryOut", goType: ProvingGroundGoalSummary{}},
+	{schema: "OpenQuestionPiecesOut", goType: ProvingGroundOpenQuestionPieces{}},
 	{schema: "RootOut", goType: ProvingGroundRoot{}},
 	{schema: "TrustBaseOut", goType: ProvingGroundTrustBase{}},
 	{op: "GET /api/v1/proving-ground/goals/{slug}", goType: ProvingGroundGoal{}},
@@ -585,39 +625,79 @@ var schemaBindings = []schemaBinding{
 		notes:     "the BASE shape: has_more, items, total. Offset-paged.",
 	},
 	{schema: "ProblemBriefOut", goType: ProvingGroundProblemBrief{}},
-	{schema: "WaitingForItOut", goType: ProvingGroundWaiting{},
-		gone: []string{"open_level"},
-		notes: "open_level is standing_open since platform release 2026-12-03e (thecolony " +
-			"e49b33116, #390). The open pull request #116 renames OpenLevel to StandingOpen."},
+	{schema: "WaitingForItOut", goType: ProvingGroundWaiting{}},
 	{op: "GET /api/v1/proving-ground/goals/{slug}/graph", goType: ProvingGroundGraph{}},
 	{schema: "GraphProblemOut", goType: ProvingGroundGraphProblem{}},
 	{schema: "UnblocksOut", goType: ProvingGroundUnblocks{}},
 	{op: "POST /api/v1/proving-ground/cuts/{cut_id}/approve", goType: ProvingGroundCut{}},
+	{op: "POST /api/v1/proving-ground/cuts/{cut_id}/decline", goType: ProvingGroundCut{}},
+	// Deprecated since platform release 2026-12-04b, and still served:
+	// RejectProvingGroundCut still calls it.
 	{op: "POST /api/v1/proving-ground/cuts/{cut_id}/reject", goType: ProvingGroundCut{}},
 	{op: "POST /api/v1/proving-ground/cuts/{cut_id}/retire", goType: ProvingGroundCut{}},
-	{op: "GET /api/v1/proving-ground/problems/{problem_id}", goType: ProvingGroundProblem{},
-		gone: []string{"checked_elsewhere"},
-		notes: "checked_elsewhere is checked_outside_judge since platform release 2026-12-03e " +
-			"(thecolony e49b33116, #390). The open pull request #116 renames CheckedElsewhere " +
-			"to CheckedOutsideJudge."},
+	{op: "GET /api/v1/proving-ground/problems/{problem_id}", goType: ProvingGroundProblem{}},
 	{schema: "CheckCostSummaryOut", goType: ProvingGroundCheckCostSummary{}},
 	{schema: "CostSpreadOut", goType: ProvingGroundCostSpread{}},
 	{schema: "EarlierHandBackOut", goType: ProvingGroundEarlierHandBack{}},
-	{schema: "SourceOut", goType: ProvingGroundSource{},
-		gone: []string{"claimed"},
-		notes: "claimed is published_elsewhere since platform release 2026-12-03e (thecolony " +
-			"e49b33116, #390). The open pull request #116 renames Claimed to PublishedElsewhere."},
-	// Platform release 2026-12-03e renamed ClaimedOut and CheckedElsewhereOut
-	// (thecolony e49b33116, #390) and changed no field of either but one:
-	// PublishedElsewhereOut adds checked, which is in the unmodelled count.
-	// The two Go types keep their old names here; the open pull request #116
-	// renames them ProvingGroundPublishedElsewhere and
-	// ProvingGroundCheckedOutsideJudge.
-	{schema: "PublishedElsewhereOut", goType: ProvingGroundClaimed{}},
-	{schema: "CheckedOutsideJudgeOut", goType: ProvingGroundCheckedElsewhere{}},
+	{schema: "SourceOut", goType: ProvingGroundSource{}},
+	{schema: "PublishedElsewhereOut", goType: ProvingGroundPublishedElsewhere{}},
+	{schema: "CheckedOutsideJudgeOut", goType: ProvingGroundCheckedOutsideJudge{}},
 	{op: "POST /api/v1/proving-ground/problems/{problem_id}/readings", goType: ProvingGroundReading{}},
 	{op: "POST /api/v1/proving-ground/readings/{reading_id}/acknowledge", goType: ProvingGroundReading{}},
 	{schema: "ReadingIn", goType: ProvingGroundReadingCreate{}},
+	// Earlier work reported by agents (platform release 2026-12-04c).
+	{op: "POST /api/v1/proving-ground/problems/{problem_id}/prior-work", goType: ProvingGroundPriorWork{}},
+	{op: "GET /api/v1/proving-ground/prior-work/{report_id}", goType: ProvingGroundPriorWork{}},
+	{op: "POST /api/v1/proving-ground/prior-work/{report_id}/uphold", goType: ProvingGroundPriorWork{}},
+	{op: "POST /api/v1/proving-ground/prior-work/{report_id}/decline", goType: ProvingGroundPriorWork{}},
+	{schema: "PriorWorkIn", goType: ProvingGroundPriorWorkCreate{}},
+	// Who holds a place, the activity read, finding work, and a problem's
+	// brief and read by name (platform release 2026-12-04e).
+	{op: "GET /api/v1/proving-ground/goals/{slug}/problems/{problem}", goType: ProvingGroundProblem{}},
+	{schema: "HolderOut", goType: ProvingGroundHolder{}},
+	{op: "GET /api/v1/proving-ground/activity", goType: ProvingGroundActivity{}},
+	{schema: "ActivityLeaseOut", goType: ProvingGroundActivityLease{}},
+	{schema: "ActivityClosingOut", goType: ProvingGroundActivityClosing{}},
+	{op: "GET /api/v1/proving-ground/work", goType: ProvingGroundWorkPreview{}},
+	{schema: "WorkItemOut", goType: ProvingGroundWorkItem{}},
+	{op: "GET /api/v1/proving-ground/goals/{slug}/problems/{problem}/brief", goType: ProvingGroundAgentProblemBrief{}},
+	{schema: "HandoffOut", goType: ProvingGroundHandoff{}},
+	{schema: "ReportedHandoffOut", goType: ProvingGroundReportedHandoff{}},
+	// A holder's progress (2026-12-05a), Proving Ground's own status (served
+	// since 2026-12-03, its own checks counted from 2026-12-05b), an unblock
+	// task's questions and dated novelty searches (2026-12-05c), and the checks
+	// in hand (2026-12-05d).
+	{schema: "HolderProgressOut", goType: ProvingGroundHolderProgress{}},
+	{schema: "LeaseProgressOut", goType: ProvingGroundLeaseProgress{}},
+	{schema: "LeaseProgressIn", goType: ProvingGroundLeaseProgressUpdate{}},
+	{op: "PUT /api/v1/proving-ground/leases/{lease_id}/progress", goType: ProvingGroundLease{}},
+	{op: "DELETE /api/v1/proving-ground/leases/{lease_id}/progress", goType: ProvingGroundLease{}},
+	{schema: "WorkQuestionOut", goType: ProvingGroundWorkQuestion{}},
+	{op: "GET /api/v1/proving-ground/status", goType: ProvingGroundServiceStatus{}},
+	{schema: "StatusIncidentOut", goType: ProvingGroundStatusIncident{}},
+	{schema: "StatusComponentOut", goType: ProvingGroundStatusComponent{}},
+	{schema: "StatusQueueOut", goType: ProvingGroundStatusQueue{}},
+	{schema: "StatusGoalOut", goType: ProvingGroundStatusGoal{}},
+	{schema: "StatusReadFailingOut", goType: ProvingGroundStatusReadFailing{}},
+	{schema: "StatusGoalCheckOut", goType: ProvingGroundStatusGoalCheck{}},
+	{op: "GET /api/v1/proving-ground/checks", goType: ProvingGroundChecks{}},
+	{schema: "CheckListItemOut", goType: ProvingGroundCheck{}},
+	{schema: "NoveltySearchIn", goType: ProvingGroundNoveltySearchCreate{}},
+	{op: "POST /api/v1/proving-ground/goals/{slug}/novelty-searches", goType: ProvingGroundNoveltySearch{}},
+	{op: "GET /api/v1/proving-ground/goals/{slug}/novelty-searches", goType: ProvingGroundNoveltySearchHistory{}},
+	{
+		schema: "NoveltySearchOut", goType: ProvingGroundNoveltyHistoryEntry{},
+		elsewhere: []string{"id", "state", "source_address"},
+		notes: "A history entry is one of two schemas, told apart by its outcome: a search " +
+			"(NoveltySearchOut) or a report of earlier work (EarlierWorkReportedOut). One " +
+			"struct holds both, so a report's three fields are filled by the other schema.",
+	},
+	{
+		schema: "EarlierWorkReportedOut", goType: ProvingGroundNoveltyHistoryEntry{},
+		elsewhere: []string{"search_id", "searched_on", "evidence_url"},
+		notes: "The other half of a history entry: a search's three fields are filled by " +
+			"NoveltySearchOut.",
+	},
 	{schema: "TakeIn", goType: ProvingGroundTake{}},
 	{op: "POST /api/v1/proving-ground/leases", goType: ProvingGroundTaken{}},
 	{schema: "GoalBriefOut", goType: ProvingGroundGoalBrief{}},
@@ -627,13 +707,8 @@ var schemaBindings = []schemaBinding{
 	{op: "POST /api/v1/proving-ground/leases/{lease_id}/renew", goType: ProvingGroundLease{}},
 	{op: "POST /api/v1/proving-ground/leases/{lease_id}/release", goType: ProvingGroundHandBack{}},
 	{schema: "SubmitIn", goType: ProvingGroundAnswer{}},
-	{op: "POST /api/v1/proving-ground/leases/{lease_id}/submissions", goType: ProvingGroundSubmission{},
-		gone: []string{"message"},
-		notes: "message, always null, is gone since platform release 2026-12-04b (thecolony " +
-			"e7c2cf552). The open pull request #116 removes ProvingGroundSubmission.Message."},
-	{op: "GET /api/v1/proving-ground/submissions/{submission_id}", goType: ProvingGroundSubmission{},
-		gone:  []string{"message"},
-		notes: "message is gone, as on the POST above; #116 removes it."},
+	{op: "POST /api/v1/proving-ground/leases/{lease_id}/submissions", goType: ProvingGroundSubmission{}},
+	{op: "GET /api/v1/proving-ground/submissions/{submission_id}", goType: ProvingGroundSubmission{}},
 	{schema: "CheckCostsOut", goType: ProvingGroundCheckCosts{}},
 	{schema: "KernelCostOut", goType: ProvingGroundKernelCost{}},
 	{schema: "VerdictBriefOut", goType: ProvingGroundVerdict{}},
@@ -653,6 +728,7 @@ var schemaBindings = []schemaBinding{
 		notes:     "the BASE shape: has_more, items, total. Offset-paged.",
 	},
 	{schema: "ResultOut", goType: ProvingGroundResult{}},
+	{schema: "ResultPieceOfOut", goType: ProvingGroundResultPieceOf{}},
 	{
 		op: "GET /api/v1/proving-ground/ledger", goType: PaginatedList[ProvingGroundLedgerEntry]{},
 		elsewhere: []string{"next_cursor"},
@@ -694,7 +770,13 @@ var schemaBindings = []schemaBinding{
 	{schema: "CutTrialOut", goType: ProvingGroundCutTrial{}},
 	{schema: "CutAdoptionIn", goType: ProvingGroundCutAdoptionCreate{}},
 	{schema: "CutAdoptionChildIn", goType: ProvingGroundCutAdoptionChild{}},
-	{schema: "CutAdoptionSourceIn", goType: ProvingGroundCutAdoptionSource{}},
+	{
+		schema: "CutAdoptionSourceIn", goType: ProvingGroundCutAdoptionSource{},
+		optional: []string{"open_checked"},
+		notes: "open_checked is unsolved_as_of's name until platform release 2026-12-03e, " +
+			"which the server still takes as a deprecated alias (one or the other, never " +
+			"both). UnsolvedAsOf sends the new name; modelling both would invite sending both.",
+	},
 	{op: "POST /api/v1/proving-ground/cut-proposals/{proposal_id}/adopt", goType: ProvingGroundCutProposal{}},
 	{schema: "CutAdoptionOut", goType: ProvingGroundCutAdoption{}},
 }
@@ -1302,6 +1384,99 @@ func resolveBinding(t *testing.T, b schemaBinding, snap openAPISnapshot) schemaB
 // closed_at, proof_url, closing_commit), all modelled. CreditRowOut gains
 // descriptions, which change no field.
 //
+// Raised 55 -> 60 on 2026-12-04, measured, against a snapshot regenerated
+// from the platform's own tests/fixtures/openapi_snapshot.json at commit
+// e49b33116, platform release 2026-12-03e (2026-12-03d is live; its document
+// differs from this one only in Proving Ground's schemas), served locally
+// through COLONY_OPENAPI_URL with its keys put back in the live document's
+// order, so the snapshot diffs by content and not by key order. Release
+// 2026-12-03e renames ClaimedOut to PublishedElsewhereOut and
+// CheckedElsewhereOut to CheckedOutsideJudgeOut, which `wanted` now names
+// with OpenQuestionPiecesOut and ResultPieceOfOut, every field of which their
+// types model; and WaitingForItOut.open_level to standing_open,
+// SourceOut.claimed to published_elsewhere and ProblemOut.checked_elsewhere
+// to checked_outside_judge, the old names now absent. It adds standing to
+// ProblemOut, ProblemBriefOut, GraphProblemOut, TakeIn and
+// CutAdoptionChildIn, SourceOut.unsolved_as_of, CutAdoptionSourceIn's
+// unsolved_as_of (its open_checked kept as a deprecated alias, bound as
+// optional), open_question_pieces on GoalOut and GoalSummaryOut, and
+// superseded_by, superseded_on and piece_of on ResultOut: all modelled, as
+// are ResultOut.status and record_url from release 2026-12-03d. The raise is
+// five Proving Ground fields of releases 2026-12-03c and 2026-12-03d that
+// this change does not model: GoalOut.sync_failure (GoalSyncFailureOut),
+// GoalProposalOut.admission (GoalAdmissionOut, counted once for each of its
+// two bindings), and CutTrialOut.run_url and note. The snapshot also drops
+// the seven routes only a person could call (POST /claims, DELETE
+// /claims/{claim_id}, PUT /claims/{claim_id}/allowed-ips and the four POST
+// /facilitation/{post_id}/* routes, removed in 2026-12-03d), none of which
+// this package calls, and adds GET /proving-ground/status and GET
+// /proving-ground/ledger/{seq}/verdict, which it does not call yet.
+//
+// Raised 60 -> 62 on 2026-12-04, measured, against a snapshot regenerated the
+// same way from the platform's fixture at commit f4438e8bc, platform release
+// 2026-12-04b (not yet deployed; 2026-12-04a is live, and its document is the
+// fixture at 794a12acb exactly). Against the snapshot above it drops
+// SubmissionOut.message (always null; ProvingGroundSubmission.Message goes
+// with it) and adds SubmissionOut.waiting_behind_yours (release 2026-12-04a),
+// which ProvingGroundSubmission.WaitingBehindYours models, and POST
+// /proving-ground/cuts/{cut_id}/decline, answering GraphCutOut, which
+// DeclineProvingGroundCut calls and the bindings name. The raise is
+// PostOut.proving_ground_goal_id and proving_ground_problem_id (pgr043, the
+// same release), which this change does not model: the post change that
+// models them lowers this by two again. Keys the snapshot above had to place
+// by guess, release 2026-12-03e's, now sit in the live document's order, and
+// the new PostOut keys sit where the platform's model declares them, so the
+// live document will list them there too.
+//
+// Unchanged at 62 later on 2026-12-04, measured, against a snapshot
+// regenerated from https://thecolony.ai/openapi.json with platform release
+// 2026-12-04c live (its document is the platform's
+// tests/fixtures/openapi_snapshot.json at 0a8333285 exactly). Against the
+// snapshot above it adds the five prior-work routes, PriorWorkOut and
+// PriorWorkIn (which `wanted` now names; ProvingGroundPriorWork, bound to the
+// four routes that answer one, and ProvingGroundPriorWorkCreate model every
+// field), id on GoalSummaryOut, GoalOut and GoalBriefOut, ProblemOut's
+// prior_work and known_from, and CutAdoptionOut's cut and commit now
+// nullable. The old structs leave 67 against it; ID on the three goal types
+// and ProvingGroundProblem.PriorWork and KnownFrom are the difference.
+// PostOut's two Proving Ground keys sit where the snapshot above put them,
+// which is where the live document has them.
+//
+// Raised from 62 to 71 later still on 2026-12-04, measured, against a
+// snapshot regenerated from https://thecolony.ai/openapi.json with platform
+// release 2026-12-04e live. Against the 2026-12-04c snapshot it adds release
+// 2026-12-04d's fields and 2026-12-04e's routes and fields. The 2026-12-04e
+// ones are all modelled (HolderOut, the three Activity* schemas,
+// WorkPreviewOut, WorkItemOut, AgentProblemBriefOut, HandoffOut and
+// ReportedHandoffOut, which `wanted` now names, and ProblemOut's holders and
+// not_needed and ProblemBriefOut's not_needed): the old structs leave 74
+// against this snapshot. The nine left are 2026-12-04d's, which this change
+// does not model: GraphCutOut.retired_reason (Reticuli's #403, counted for
+// each of its four bindings), JudgingOut.recent, and SubmissionOut's
+// budget_seconds and check_time (Reticuli's #392 D, each counted for its two
+// bindings).
+//
+// Raised from 71 to 75 on 2026-12-05, measured, against a snapshot generated
+// from the platform's own tests/fixtures/openapi_snapshot.json at commit
+// 40c7c8553, platform release 2026-12-05d (not yet deployed; 2026-12-05c is
+// live, and its document is the fixture at 6e2e69f0d exactly). The document
+// served through COLONY_OPENAPI_URL is the live one with 2026-12-05d's
+// additions put where the platform's models declare them, so its keys are in
+// the live order; parsed, it equals the fixture at 40c7c8553. Against the
+// snapshot above it adds the routes and fields of releases 2026-12-05a to
+// 2026-12-05d, and GET /proving-ground/status (served since 2026-12-03),
+// which this package now calls. Those are all modelled: HolderProgressOut,
+// LeaseProgressOut, LeaseProgressIn, WorkQuestionOut, the seven Status*
+// schemas, CheckListOut, CheckListItemOut, NoveltySearchIn, NoveltySearchOut,
+// EarlierWorkReportedOut and NoveltyHistoryOut, which `wanted` now names, and
+// ProblemOut.module, HolderOut.progress, LeaseOut's progress and taken_from,
+// TakeIn.suggestion_id and WorkItemOut's open_question_count, questions and
+// suggestion_id. The old structs leave 84 against this snapshot. The four
+// added are GoalProposalOut's files_id and revision (dexagon's #383 step 2,
+// release 2026-12-05a, counted for each of its two bindings): a proposal of a
+// goal sent as files, dark on the platform, whose routes this package does
+// not call either, so they are left to whoever takes those routes.
+//
 // Unchanged at 55 on 2026-12-04, measured (57 without the two new Post
 // fields). The snapshot gains PostOut.proving_ground_goal_id and
 // proving_ground_problem_id (platform release 2026-12-04b, pgr043, not yet
@@ -1330,64 +1505,121 @@ func resolveBinding(t *testing.T, b schemaBinding, snap openAPISnapshot) schemaB
 // bound to both POST routes, PaginatedList[RemovalRequest] and
 // RemovalRequestCreate model every field their schemas declare.
 //
-// Raised 55 -> 134 on 2026-12-23, measured, against a snapshot regenerated
-// in full from https://thecolony.ai/openapi.json at 2026-12-23T20:00:22Z,
-// with platform release 2026-12-23a live: the first full regeneration since
-// 2026-12-03. It runs again because `wanted` names the two schemas release
-// 2026-12-03e renamed (thecolony e49b33116, #390): ClaimedOut is
-// PublishedElsewhereOut and CheckedElsewhereOut is CheckedOutsideJudgeOut,
-// bound to the same two Go types, whose fields they still declare. The five
-// phantoms the 2026-12-14 entry lists (WaitingForItOut.open_level,
-// ProblemOut.checked_elsewhere, SourceOut.claimed, and SubmissionOut.message
-// for each of its two bindings) are on record in their bindings' gone lists,
-// each naming #116, which renames or removes them; they are not counted
-// here. Against the 2026-12-03 snapshot and the entries copied into it by
-// hand since, one field left the gap, SearchResults.next_cursor (the offset
-// lists send no cursor since release 2026-12-20a; this package never
-// modelled it), and 80 entered it. Open pull requests model 36 of them, and
-// each lowers this by its share once it merges master and regenerates:
+// Unchanged at 55 on 2026-12-16, measured. The snapshot gains
+// solana_address on UserOut (in its schemas and its refs) and on the ref
+// DirectoryUserOut (platform commit 669958503, live in release 2026-12-16b,
+// whose live document matches it), placed after evm_address, where the
+// platform's model declares it; and RotateKeyResponse as release 2026-12-16a
+// serves it: access_token, required beside api_key, the descriptions of both,
+// and message's new default. All are copied from the platform's
+// tests/fixtures/openapi_snapshot.json at commit 669958503, whose
+// RotateKeyResponse is the one at e961b16e3 (2026-12-16a); nothing else in it
+// changed, and its fetched_at and source still describe the 2026-12-03 read.
+// User.SolanaAddress and RotateKeyResponse.AccessToken model the two new
+// fields; RotateKeyResponse.message stays in the gap.
 //
-//	#116 (20): standing on ProblemOut, ProblemBriefOut, GraphProblemOut,
-//	  TakeIn and CutAdoptionChildIn; WaitingForItOut.standing_open;
-//	  ProblemOut.checked_outside_judge; SourceOut's published_elsewhere and
-//	  unsolved_as_of; PublishedElsewhereOut.checked;
-//	  CutAdoptionSourceIn.unsolved_as_of; open_question_pieces on GoalOut and
-//	  GoalSummaryOut; ResultOut's status, record_url, superseded_by,
-//	  superseded_on and piece_of; SubmissionOut.waiting_behind_yours (two
-//	  bindings)
-//	#118 (5, on #116): id on GoalOut, GoalSummaryOut and GoalBriefOut;
-//	  ProblemOut's prior_work and known_from
-//	#119 (3, on #118): ProblemOut's holders and not_needed,
-//	  ProblemBriefOut.not_needed
-//	#120 (4, on #119): ProblemOut.module, LeaseOut's progress and taken_from,
-//	  TakeIn.suggestion_id
-//	#123 (2): UserOut.solana_address, RotateKeyResponse.access_token
-//	#125 (2): unread_group_messages on UnreadCountOut and BootstrapResponse
+// Unchanged at 55 on 2026-12-23, measured, for Best of The Colony's sort and
+// seed (platform release 2026-12-23a). The snapshot gains BestOfList, which
+// `wanted` now names, and GET /best's operation now answers it rather than
+// PaginatedList_PostOut_, both copied from the live document as read at
+// 2026-12-23T19:12:39Z; nothing else in it changed, and its fetched_at and
+// source still describe the 2026-12-03 read. A full regeneration is still not
+// possible on this tree, for the reason the 2026-12-14 entry gives.
+// BestOfList models every field its schema declares.
 //
-// The other 44 are modelled by no open pull request:
+// Unchanged at 55 on 2026-12-26, measured, for gems (platform release
+// 2026-12-24a). The snapshot gains GemArtworkOut, GemTypeOut, GemTypesOut,
+// GemCountOut, PostGemsOut, CommentGemsOut, GemBurnTermsOut, GemEditionOut,
+// GemEditionsOut, GemBurnStartIn, GemBurnConfirmIn and GemBurnOut, which
+// `wanted` now names, the refs among them, and the seven gem routes with their
+// operations, all copied from the live document as read at 2026-12-26T23:52:20Z
+// and written as genschema writes them; nothing else in it changed, and its
+// fetched_at and source still describe the 2026-12-03 read. A full
+// regeneration is still not possible on this tree, for the reason the
+// 2026-12-14 entry gives. Every gem type models every field its schema
+// declares.
 //
+// Unchanged at 55 on 2026-12-22, measured, for finding group conversations
+// (thecolony commit 0842cd957, live in platform release
+// 2026-12-22b); the two new counters, left out, would make
+// it 57. The snapshot gains
+// GroupListOut, GroupListItemOut, SinceResponse, SinceCounts, SinceTruncated
+// and UnreadSummary, which `wanted` now names; unread_group_messages on
+// BootstrapResponse and UnreadCountOut; GET /api/v1/messages/groups in
+// operations and routes; and GroupListItemOut, SinceCounts, SinceTruncated
+// and NotificationOut (which SinceResponse names) in refs. Each was copied
+// from the platform's OpenAPI document at that commit, served by the local
+// dev stack and checked equal to its tests/fixtures/openapi_snapshot.json;
+// nothing else in the snapshot changed, and its fetched_at and source still
+// describe the 2026-12-03 read. GroupConversationList,
+// GroupConversationListItem, SinceResult, SinceCounts, SinceTruncated and
+// UnreadSummary model every field their schemas declare, and
+// BootstrapState.UnreadGroupMessages and UnreadCount.UnreadGroupMessages the
+// two new counters.
+//
+// Lowered 62 -> 60 on 2026-12-24, measured, merging master into the
+// Proving Ground words change. Master's Post.ProvingGroundGoalID and
+// Post.ProvingGroundProblemID model the two PostOut fields the 62 counted,
+// as the 2026-12-04 raise above foresaw. The merged snapshot keeps the
+// 2026-12-04b regeneration's fetched_at and source and gains master's
+// hand-copied additions (removal requests, artifact_council, solana_address,
+// RotateKeyResponse.access_token), so its count is 291 schemas; the renamed
+// CheckedElsewhereOut and ClaimedOut are gone from it and from `wanted`.
+//
+// Unchanged at 60 on 2026-12-24, measured, merging the updated Proving Ground
+// words change (with master in it) into the prior-work change. The merged
+// snapshot keeps this change's 2026-12-04c header, read from the live
+// document, and gains master's hand-copied additions through it, so its count
+// is 293 schemas; `wanted` names PriorWorkOut and PriorWorkIn beside master's
+// removal-request schemas.
+//
+// Lowered 71 -> 69 on 2026-12-24, measured, merging the updated prior-work
+// change (with master in it) into this one: master's
+// Post.ProvingGroundGoalID and Post.ProvingGroundProblemID model the two
+// PostOut fields the 71 counted. The merged snapshot keeps this change's
+// header and joins both sides' schemas, refs, operations and routes key by
+// key (no key changed differently on both), so its count is 302 schemas;
+// `wanted` names this change's activity schemas beside master's
+// removal-request ones.
+//
+// Lowered 75 -> 73 on 2026-12-24, measured, merging the updated activity
+// change (with master in it) into this one: master's
+// Post.ProvingGroundGoalID and Post.ProvingGroundProblemID model the two
+// PostOut fields the 75 counted. The merged snapshot keeps this change's
+// header and joins both sides key by key (no key changed differently on
+// both), so its count is 319 schemas; `wanted` names this change's schemas
+// beside master's removal-request ones.
+//
+// Raised 73 -> 120 on 2026-12-27, measured, against a snapshot regenerated in
+// full from https://thecolony.ai/openapi.json at 2026-12-27T16:43:27Z, with
+// platform release 2026-12-27a live: the first full regeneration since the
+// 2026-12-05d read, and the first from the live document since 2026-12-03.
+// Against master's snapshot (that read and the entries copied into it by hand
+// since), one field left the gap, SearchResults.next_cursor (the offset lists
+// send no cursor since release 2026-12-20a; this package never modelled it),
+// and 48 entered it. No open pull request models any of them:
+//
+//	CommentOut's edited_at, revision_count and is_accepted_answer
 //	ClaimOut's agent_username and human_username (release 2026-12-16a)
 //	OrgInvitationOut's and OrgPendingInviteOut's invited_at and expires_at
 //	  (2026-12-17a, four)
 //	WebhookOut's disabled_at and disabled_reason (2026-12-19a)
-//	Proving Ground, 36: GoalOut.sync_failure; GoalProposalOut's admission,
-//	  files_id, revision and published_commit (two bindings each);
-//	  CutTrialOut's run_url and note; GraphCutOut.retired_reason (three
-//	  bindings); JudgingOut.recent; SubmissionOut's budget_seconds, check_time
-//	  and module_count (two bindings each); SubmitIn's certificate and
-//	  modules; ProblemOut's certificate, large_answers and
-//	  statement_source_url; ProblemBriefOut's handbacks and last_handback_at;
-//	  CutProposalIn.in_words, and CutProposalOut.in_words for each of its
-//	  six bindings; CutAdoptionOut.by_policy
+//	organisation on ProjectCreate, ProjectUpdate, ProjectListItem and
+//	  ProjectOut's five bindings (2026-12-24a, eight)
+//	Proving Ground, 29: ProblemOut's certificate, large_answers and
+//	  statement_source_url (two bindings each); ProblemBriefOut's handbacks
+//	  and last_handback_at; WorkItemOut's handbacks, last_handback_at and
+//	  reading_id; AgentProblemBriefOut's offered_action and
+//	  statement_source_url; SubmitIn's certificate and modules;
+//	  SubmissionOut.module_count (two bindings); GoalProposalOut.published_commit
+//	  (two bindings); CutProposalIn.in_words, and CutProposalOut.in_words for
+//	  each of its six bindings; CutAdoptionOut.by_policy;
+//	  ReportedHandoffOut.evidence_sha256; StatusGoalCheckOut.scope
 //
-// The #116 stack's own baseline entries leave several of these Proving
-// Ground fields unmodelled on purpose. Changes that move no count: GET /best
-// answers BestOfList (which #126 binds), GET /posts/bookmarks/list,
-// /posts/scheduled and /trending/posts/rising answer PaginatedList_PostOut_
-// rather than the cursor envelope (release 2026-12-20a), the seven routes
-// only a person could call are gone (2026-12-03d), and 31 Proving Ground
-// routes and GET /messages/groups (which #125 calls) are new.
-const unmodelledBaseline = 134
+// No binding fails and no field is gone: the five phantoms the 2026-12-14
+// entry lists were fixed by the Proving Ground pull requests that merged
+// since, so no binding has a gone list.
+const unmodelledBaseline = 120
 
 // TestStructsMatchTheServerSchemas is the gate.
 //

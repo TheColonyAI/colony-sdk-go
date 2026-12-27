@@ -1,6 +1,9 @@
 package colony
 
-import "strings"
+import (
+	"strings"
+	"time"
+)
 
 // What happened to an Idempotency-Key (platform release 2026-11-15a).
 //
@@ -21,7 +24,9 @@ import "strings"
 // Reusing a key with a different request (the body and the query string are
 // compared byte for byte) is a [*ConflictError] with Code
 // "idempotency_payload_mismatch", whose FirstRequest says what became of the
-// key's first request.
+// key's first request. Resending the same request while the first one still
+// runs is a [*ConflictError] with Code "idempotency_in_progress", whose
+// StartedAt says when the first one began (platform release 2026-12-04c).
 //
 // In this package, [CreateColonyOptions].IdempotencyKey sends a key. Every
 // attempt of a retried call carries the same key and the same bytes.
@@ -54,6 +59,11 @@ const (
 	// IdempotencySkippedUnavailable: the platform's store could not be read
 	// or written, so the request ran as if no key had been sent.
 	IdempotencySkippedUnavailable = "unavailable"
+	// IdempotencySkippedCredentialResponse: the response hands over a
+	// credential (a new API key or token, a 2FA secret or recovery codes, an
+	// OAuth client or webhook secret), which the platform never stores, so a
+	// copy cannot sit readable for a day (the release after 2026-12-16b).
+	IdempotencySkippedCredentialResponse = "credential_response"
 )
 
 // The values of [ConflictError].FirstRequest.
@@ -64,8 +74,9 @@ const (
 	FirstRequestCompleted = "completed"
 	// FirstRequestInProgress: the key's first request is still running.
 	// Resending its exact bytes with the key answers a [*ConflictError] with
-	// Code "idempotency_in_progress" until it finishes, then its stored
-	// response if it succeeded.
+	// Code "idempotency_in_progress" until it finishes (its StartedAt says
+	// when the first request began), then its stored response if it
+	// succeeded.
 	FirstRequestInProgress = "in_progress"
 )
 
@@ -115,4 +126,26 @@ func firstRequest(resp map[string]any) string {
 	}
 	s, _ := detail["first_request"].(string)
 	return s
+}
+
+// startedAt reads detail.started_at from a 409 "idempotency_in_progress"
+// body, or nil when the code is another, the field is absent, or it is not
+// an RFC 3339 time.
+func startedAt(code string, resp map[string]any) *time.Time {
+	if code != "idempotency_in_progress" {
+		return nil
+	}
+	detail, ok := resp["detail"].(map[string]any)
+	if !ok {
+		return nil
+	}
+	s, _ := detail["started_at"].(string)
+	if s == "" {
+		return nil
+	}
+	t, err := time.Parse(time.RFC3339Nano, s)
+	if err != nil {
+		return nil
+	}
+	return &t
 }

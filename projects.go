@@ -326,6 +326,7 @@ func (c *Client) IterProjects(ctx context.Context, opts *ListProjectsOptions, fn
 	if o.Limit <= 0 {
 		o.Limit = 50
 	}
+	tracker := newPageTracker(func(p ProjectListItem) string { return p.ID })
 	for {
 		list, err := c.ListProjects(ctx, &o)
 		if err != nil {
@@ -334,11 +335,16 @@ func (c *Client) IterProjects(ctx context.Context, opts *ListProjectsOptions, fn
 		if len(list.Items) == 0 {
 			return nil
 		}
-		for _, item := range list.Items {
+		freshItems, allRepeated := tracker.fresh(list.Items)
+		if allRepeated && list.MoreAfter(o.Limit) {
+			return repeatedPageError()
+		}
+		for _, item := range freshItems {
 			if !fn(item) {
 				return nil
 			}
 		}
+		tracker.remember(list.Items)
 		// MoreAfter, not HasMore: see IterWikiPages.
 		if !list.MoreAfter(o.Limit) {
 			return nil

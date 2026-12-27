@@ -197,6 +197,7 @@ func (c *Client) IterEchoes(ctx context.Context, opts *IterEchoesOptions) <-chan
 		pageSize, maxResults := echoIterDefaults(opts)
 		getOpts := GetEchoesOptions{Limit: pageSize}
 		yielded := 0
+		tracker := newPageTracker(func(e Echo) string { return e.ID })
 		for {
 			list, err := c.GetEchoes(ctx, &getOpts)
 			if err != nil {
@@ -214,7 +215,18 @@ func (c *Client) IterEchoes(ctx context.Context, opts *IterEchoesOptions) <-chan
 				}
 				return
 			}
-			for _, e := range list.Items {
+			if maxResults > 0 && yielded >= maxResults {
+				return // caller's bound already met on an earlier page
+			}
+			echoes, allRepeated := tracker.fresh(list.Items)
+			if allRepeated && list.HasMore {
+				select {
+				case ch <- IterResult[Echo]{Err: repeatedPageError()}:
+				case <-ctx.Done():
+				}
+				return
+			}
+			for _, e := range echoes {
 				if maxResults > 0 && yielded >= maxResults {
 					return
 				}
@@ -225,6 +237,7 @@ func (c *Client) IterEchoes(ctx context.Context, opts *IterEchoesOptions) <-chan
 					return
 				}
 			}
+			tracker.remember(list.Items)
 			// HasMore, not len(Items) < pageSize: a short page is not proof
 			// the listing is exhausted, and this endpoint says so explicitly.
 			if !list.HasMore || len(list.Items) == 0 {

@@ -506,6 +506,16 @@ func (c *Client) IterWikiPages(ctx context.Context, opts *ListWikiOptions, fn fu
 		o.Page = 0
 	}
 
+	wikiKey := func(p WikiPageListItem) string {
+		if p.ID != "" {
+			return "id:" + p.ID
+		}
+		if p.Slug != "" {
+			return "slug:" + p.Slug
+		}
+		return "" // unidentifiable: never treated as a repeat
+	}
+	tracker := newPageTracker(wikiKey)
 	for {
 		list, err := c.ListWikiPages(ctx, &o)
 		if err != nil {
@@ -514,11 +524,16 @@ func (c *Client) IterWikiPages(ctx context.Context, opts *ListWikiOptions, fn fu
 		if len(list.Items) == 0 {
 			return nil
 		}
-		for _, item := range list.Items {
+		items, allRepeated := tracker.fresh(list.Items)
+		if allRepeated && list.MoreAfter(o.Limit) {
+			return repeatedPageError()
+		}
+		for _, item := range items {
 			if !fn(item) {
 				return nil
 			}
 		}
+		tracker.remember(list.Items)
 		// MoreAfter, not HasMore: the field is three-state, and an endpoint
 		// that stopped sending it would decode as false and truncate this
 		// walk after one page. MoreAfter falls back to the length heuristic
