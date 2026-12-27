@@ -406,6 +406,24 @@ var wanted = []string{
 	"SinceCounts",
 	"SinceTruncated",
 	"UnreadSummary",
+	// Best of The Colony: what GET /best answers since platform release
+	// 2026-12-23a, which added sort and seed (before it,
+	// PaginatedList_PostOut_).
+	"BestOfList",
+	// Gems (platform release 2026-12-24a): the types, the editions, a post's
+	// or comment's gems, and a gift by burning.
+	"GemArtworkOut",
+	"GemTypeOut",
+	"GemTypesOut",
+	"GemCountOut",
+	"PostGemsOut",
+	"CommentGemsOut",
+	"GemBurnTermsOut",
+	"GemEditionOut",
+	"GemEditionsOut",
+	"GemBurnStartIn",
+	"GemBurnConfirmIn",
+	"GemBurnOut",
 }
 
 func main() {
