@@ -55,6 +55,10 @@ func TestEveryTypeWithExtraPopulatesIt(t *testing.T) {
 		{"GroupPinResult", &GroupPinResult{}},
 		{"GroupMarkAllReadResult", &GroupMarkAllReadResult{}},
 		{"GroupAvatarUpload", &GroupAvatarUpload{}},
+		{"GroupConversationListItem", &GroupConversationListItem{}},
+		{"GroupConversationList", &GroupConversationList{}},
+		// --- the poll ---
+		{"SinceResult", &SinceResult{}},
 		// --- colonies ---
 		{"SubColony", &SubColony{}},
 		// --- colony moderation ---
