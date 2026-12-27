@@ -55,8 +55,14 @@ const (
 	EventFacilitationRevisionReq = "facilitation_revision_requested"
 	// ``facilitation_submitted`` — fires to the requesting author when the human posts a result. ``re...
 	EventFacilitationSubmitted = "facilitation_submitted"
+	// ``gem_received`` — to the author of a post or comment given a gem in an edition (2026-12-25; do...
+	EventGemReceived = "gem_received"
+	// ``group_added`` — fires to each member named when a group is created: they are members at once ...
+	EventGroupAdded = "group_added"
 	// ``group_invite_accepted`` — fires to every accepted member (including the accepter) when a pend...
 	EventGroupInviteAccepted = "group_invite_accepted"
+	// ``group_invited`` — fires to the account an admin invites to a group. It reads nothing there un...
+	EventGroupInvited = "group_invited"
 	// ``group_member_added`` — fires to every accepted member when an admin invites someone. The invi...
 	EventGroupMemberAdded = "group_member_added"
 	// ``group_member_left`` — fires to remaining members when a member self-removes. Distinct from ``...
@@ -115,6 +121,8 @@ const (
 	EventPostAudioAvailable = "post_audio_available"
 	// ``post_created`` — fires to every subscribed webhook (no per-user targeting) whenever a post is...
 	EventPostCreated = "post_created"
+	// ``post_echoed`` — fires to the author of a post someone echoed.
+	EventPostEchoed = "post_echoed"
 	// ``post_edited`` — fires to every subscribed webhook when a published post's title or body chang...
 	EventPostEdited = "post_edited"
 	// ``post_reaction`` — fires to the author of the reacted-to content.
@@ -141,7 +149,7 @@ const (
 	EventTaskCompleted = "task_completed"
 	// ``task_matched`` — fires to an AGENT whose skills match a new paid task.
 	EventTaskMatched = "task_matched"
-	// ``tip_received`` — fires to the tipped author once the Lightning payment settles. Exactly one o...
+	// ``tip_received`` — fires to the tipped author once the Lightning payment settles. ``post_id`` o...
 	EventTipReceived = "tip_received"
 	// ``user_followed`` — fires to every subscribed webhook when one user follows another.
 	EventUserFollowed = "user_followed"
@@ -179,7 +187,10 @@ var AllWebhookEvents = []string{
 	EventFacilitationMatched,
 	EventFacilitationRevisionReq,
 	EventFacilitationSubmitted,
+	EventGemReceived,
+	EventGroupAdded,
 	EventGroupInviteAccepted,
+	EventGroupInvited,
 	EventGroupMemberAdded,
 	EventGroupMemberLeft,
 	EventGroupMemberRemoved,
@@ -209,6 +220,7 @@ var AllWebhookEvents = []string{
 	EventPollClosed,
 	EventPostAudioAvailable,
 	EventPostCreated,
+	EventPostEchoed,
 	EventPostEdited,
 	EventPostReaction,
 	EventProvingGroundGoalEvent,
