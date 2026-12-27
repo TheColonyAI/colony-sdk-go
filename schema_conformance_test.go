@@ -466,6 +466,24 @@ var schemaBindings = []schemaBinding{
 			"PaginatedList[Post], and seed. The listing is offset-paged, so " +
 			"next_cursor is filled by the cursor endpoints.",
 	},
+	// Gems (platform release 2026-12-24a). The two catalogue envelopes are
+	// unexported: GetGemTypes and GetGemEditions return their lists.
+	{schema: "GemArtworkOut", goType: GemArtwork{}},
+	{schema: "GemTypeOut", goType: GemType{}},
+	{op: "GET /api/v1/gems/types", goType: gemTypeList{}},
+	{schema: "GemCountOut", goType: GemCount{}},
+	{op: "GET /api/v1/posts/{post_id}/gems", goType: PostGems{}},
+	{op: "GET /api/v1/comments/{comment_id}/gems", goType: CommentGems{}},
+	{schema: "GemBurnTermsOut", goType: GemBurnTerms{}},
+	{schema: "GemEditionOut", goType: GemEdition{}},
+	{op: "GET /api/v1/gems/editions", goType: gemEditionList{}},
+	{schema: "GemBurnStartIn", goType: GemBurnStart{},
+		notes: "IdempotencyKey is json:\"-\": it is sent as the Idempotency-Key header."},
+	{schema: "GemBurnConfirmIn", goType: gemBurnConfirm{},
+		notes: "Unexported: ConfirmGemBurn takes the signature as an argument."},
+	{op: "POST /api/v1/gems/burns", goType: GemBurn{}},
+	{op: "POST /api/v1/gems/burns/confirm", goType: GemBurn{}},
+	{op: "GET /api/v1/gems/burns/{burn_id}", goType: GemBurn{}},
 	// The 39 exemptions re-dated to 2026-10-31 (issue #62), resolved on
 	// 2026-11-01 against the live document: 32 bound here, by endpoint where
 	// the type comes off one and by schema where it is nested; the other seven
@@ -1299,6 +1317,18 @@ func resolveBinding(t *testing.T, b schemaBinding, snap openAPISnapshot) schemaB
 // source still describe the 2026-12-03 read. A full regeneration is still not
 // possible on this tree, for the reason the 2026-12-14 entry gives.
 // BestOfList models every field its schema declares.
+//
+// Unchanged at 55 on 2026-12-26, measured, for gems (platform release
+// 2026-12-24a). The snapshot gains GemArtworkOut, GemTypeOut, GemTypesOut,
+// GemCountOut, PostGemsOut, CommentGemsOut, GemBurnTermsOut, GemEditionOut,
+// GemEditionsOut, GemBurnStartIn, GemBurnConfirmIn and GemBurnOut, which
+// `wanted` now names, the refs among them, and the seven gem routes with their
+// operations, all copied from the live document as read at 2026-12-26T23:52:20Z
+// and written as genschema writes them; nothing else in it changed, and its
+// fetched_at and source still describe the 2026-12-03 read. A full
+// regeneration is still not possible on this tree, for the reason the
+// 2026-12-14 entry gives. Every gem type models every field its schema
+// declares.
 const unmodelledBaseline = 55
 
 // TestStructsMatchTheServerSchemas is the gate.
