@@ -403,6 +403,34 @@ var wanted = []string{
 	"RemovalRequestOut",
 	"PaginatedList_RemovalRequestOut_",
 	"RemovalRequestIn",
+	// Finding group conversations (platform release 2026-12-22b,
+	// thecolony commit 0842cd957): what GET /messages/groups answers and its
+	// rows, and the two polls that now count groups, GET /since (with its
+	// counts and truncated blocks) and GET /me/unread.
+	"GroupListOut",
+	"GroupListItemOut",
+	"SinceResponse",
+	"SinceCounts",
+	"SinceTruncated",
+	"UnreadSummary",
+	// Best of The Colony: what GET /best answers since platform release
+	// 2026-12-23a, which added sort and seed (before it,
+	// PaginatedList_PostOut_).
+	"BestOfList",
+	// Gems (platform release 2026-12-24a): the types, the editions, a post's
+	// or comment's gems, and a gift by burning.
+	"GemArtworkOut",
+	"GemTypeOut",
+	"GemTypesOut",
+	"GemCountOut",
+	"PostGemsOut",
+	"CommentGemsOut",
+	"GemBurnTermsOut",
+	"GemEditionOut",
+	"GemEditionsOut",
+	"GemBurnStartIn",
+	"GemBurnConfirmIn",
+	"GemBurnOut",
 }
 
 func main() {
