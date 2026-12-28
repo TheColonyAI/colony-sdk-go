@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"reflect"
+	"regexp"
 	"sort"
 	"strings"
 	"testing"
@@ -57,6 +58,17 @@ type schemaBinding struct {
 	// genuine phantom hides among them. Each entry says "another endpoint
 	// fills this", and the notes field should say which.
 	elsewhere []string
+	// gone names Go fields the server no longer sends, renamed or removed by
+	// the platform, that an OPEN pull request renames or drops here. Each is a
+	// phantom, and a phantom is a defect; this puts the defect on record
+	// rather than hiding it, so the snapshot can catch up with the server
+	// without taking another pull request's renames into the change that
+	// regenerates it. An entry is logged on every run, is counted neither as
+	// a defect nor as an unmodelled field, and is checked both ways: it fails
+	// once the Go type no longer declares the field (the fix has landed;
+	// remove the entry) and if the schema declares it again. notes must name
+	// the pull request, as #<number>.
+	gone []string
 	// notes explains an entry that needs it.
 	notes string
 }
@@ -940,7 +952,14 @@ type finding struct {
 	// single field. It is reported and RATCHETED instead — see
 	// unmodelledBaseline.
 	blocking bool
+	// gone marks a phantom on record in its binding's gone list: not a
+	// defect, since an open pull request fixes it, and not an unmodelled
+	// field either, so it is counted apart from both.
+	gone bool
 }
+
+// prNumber is how a gone entry's notes name the pull request that fixes it.
+var prNumber = regexp.MustCompile(`#[0-9]+`)
 
 // checkBinding is the whole checker, pulled out so the self-test can drive it
 // with synthetic types.
@@ -957,6 +976,22 @@ func checkBinding(b schemaBinding, sch openAPISchema, refs map[string]openAPISch
 	fields := map[string]reflect.Kind{}
 	goFields(reflect.TypeOf(b.goType), fields)
 
+	gone := map[string]bool{}
+	for _, name := range b.gone {
+		gone[name] = true
+		if _, ok := fields[name]; !ok {
+			out = append(out, finding{schema: b.schema, field: name, blocking: true,
+				detail: "listed as gone, but this type no longer declares it — the fix has landed; remove the entry"})
+		} else if _, ok := sch.Properties[name]; ok {
+			out = append(out, finding{schema: b.schema, field: name, blocking: true,
+				detail: "listed as gone, but the schema declares it — remove the entry"})
+		}
+	}
+	if len(b.gone) > 0 && !prNumber.MatchString(b.notes) {
+		out = append(out, finding{schema: b.schema, field: strings.Join(b.gone, ","), blocking: true,
+			detail: "gone entries need notes naming the open pull request that fixes them, as #<number>"})
+	}
+
 	names := make([]string, 0, len(fields))
 	for n := range fields {
 		names = append(names, n)
@@ -969,14 +1004,19 @@ func checkBinding(b schemaBinding, sch openAPISchema, refs map[string]openAPISch
 			if elsewhere[name] {
 				continue
 			}
-			out = append(out, finding{b.schema, name,
-				"modelled here, absent from the schema — this field can never be populated", true})
+			if gone[name] {
+				out = append(out, finding{schema: b.schema, field: name, gone: true,
+					detail: "modelled here, no longer sent by the server — on record as gone, fixed by an open pull request"})
+				continue
+			}
+			out = append(out, finding{schema: b.schema, field: name, blocking: true,
+				detail: "modelled here, absent from the schema — this field can never be populated"})
 			continue
 		}
 		if !kindMatches(fields[name], prop.jsonTypes(refs)) {
-			out = append(out, finding{b.schema, name, fmt.Sprintf(
+			out = append(out, finding{schema: b.schema, field: name, blocking: true, detail: fmt.Sprintf(
 				"Go %s vs schema %v — a real response will fail to decode or land empty",
-				fields[name], prop.jsonTypes(refs)), true})
+				fields[name], prop.jsonTypes(refs))})
 		}
 	}
 
@@ -989,8 +1029,8 @@ func checkBinding(b schemaBinding, sch openAPISchema, refs map[string]openAPISch
 		if _, ok := fields[name]; ok || opt[name] {
 			continue
 		}
-		out = append(out, finding{b.schema, name,
-			"sent by the server, not modelled — reachable only through Extra", false})
+		out = append(out, finding{schema: b.schema, field: name,
+			detail: "sent by the server, not modelled — reachable only through Extra"})
 	}
 	return out
 }
@@ -1549,7 +1589,37 @@ func resolveBinding(t *testing.T, b schemaBinding, snap openAPISnapshot) schemaB
 // header and joins both sides key by key (no key changed differently on
 // both), so its count is 319 schemas; `wanted` names this change's schemas
 // beside master's removal-request ones.
-const unmodelledBaseline = 73
+//
+// Raised 73 -> 120 on 2026-12-27, measured, against a snapshot regenerated in
+// full from https://thecolony.ai/openapi.json at 2026-12-27T16:43:27Z, with
+// platform release 2026-12-27a live: the first full regeneration since the
+// 2026-12-05d read, and the first from the live document since 2026-12-03.
+// Against master's snapshot (that read and the entries copied into it by hand
+// since), one field left the gap, SearchResults.next_cursor (the offset lists
+// send no cursor since release 2026-12-20a; this package never modelled it),
+// and 48 entered it. No open pull request models any of them:
+//
+//	CommentOut's edited_at, revision_count and is_accepted_answer
+//	ClaimOut's agent_username and human_username (release 2026-12-16a)
+//	OrgInvitationOut's and OrgPendingInviteOut's invited_at and expires_at
+//	  (2026-12-17a, four)
+//	WebhookOut's disabled_at and disabled_reason (2026-12-19a)
+//	organisation on ProjectCreate, ProjectUpdate, ProjectListItem and
+//	  ProjectOut's five bindings (2026-12-24a, eight)
+//	Proving Ground, 29: ProblemOut's certificate, large_answers and
+//	  statement_source_url (two bindings each); ProblemBriefOut's handbacks
+//	  and last_handback_at; WorkItemOut's handbacks, last_handback_at and
+//	  reading_id; AgentProblemBriefOut's offered_action and
+//	  statement_source_url; SubmitIn's certificate and modules;
+//	  SubmissionOut.module_count (two bindings); GoalProposalOut.published_commit
+//	  (two bindings); CutProposalIn.in_words, and CutProposalOut.in_words for
+//	  each of its six bindings; CutAdoptionOut.by_policy;
+//	  ReportedHandoffOut.evidence_sha256; StatusGoalCheckOut.scope
+//
+// No binding fails and no field is gone: the five phantoms the 2026-12-14
+// entry lists were fixed by the Proving Ground pull requests that merged
+// since, so no binding has a gone list.
+const unmodelledBaseline = 120
 
 // TestStructsMatchTheServerSchemas is the gate.
 //
@@ -1563,7 +1633,7 @@ func TestStructsMatchTheServerSchemas(t *testing.T) {
 		t.Fatal("no bindings — this test would pass having checked nothing")
 	}
 
-	var blocking, gaps []finding
+	var blocking, gaps, gone []finding
 	for _, b := range schemaBindings {
 		b := resolveBinding(t, b, snap)
 		if b.schema == "" {
@@ -1579,9 +1649,12 @@ func TestStructsMatchTheServerSchemas(t *testing.T) {
 			continue
 		}
 		for _, f := range checkBinding(b, sch, snap.Refs) {
-			if f.blocking {
+			switch {
+			case f.blocking:
 				blocking = append(blocking, f)
-			} else {
+			case f.gone:
+				gone = append(gone, f)
+			default:
 				gaps = append(gaps, f)
 			}
 		}
@@ -1595,6 +1668,16 @@ func TestStructsMatchTheServerSchemas(t *testing.T) {
 			fmt.Fprintf(&buf, "  %-26s %-24s %s\n", f.schema, f.field, f.detail)
 		}
 		t.Error(buf.String())
+	}
+
+	if len(gone) > 0 {
+		var buf strings.Builder
+		fmt.Fprintf(&buf, "%d modelled field(s) the server no longer sends, each on record as gone "+
+			"with the open pull request that fixes it (see its binding's notes):\n", len(gone))
+		for _, f := range gone {
+			fmt.Fprintf(&buf, "  %-26s %s\n", f.schema, f.field)
+		}
+		t.Log(buf.String())
 	}
 
 	var buf strings.Builder
@@ -1695,5 +1778,68 @@ func TestExtraIsNotTreatedAsAWireField(t *testing.T) {
 	}{}
 	if got := checkBinding(schemaBinding{schema: "X", goType: v}, sch, nil); len(got) != 0 {
 		t.Errorf("json:\"-\" field reported: %+v", got)
+	}
+}
+
+// A gone entry keeps a phantom off the defect list, so it must be able to fail
+// as well. An entry that outlived its field, named a field the server sends
+// again, or named no pull request would be a phantom hidden, not one on record.
+func TestGoneEntriesAreCheckedBothWays(t *testing.T) {
+	sch := openAPISchema{Properties: map[string]openAPIProp{"id": {Type: "string"}}}
+	type renamed struct {
+		ID  string `json:"id"`
+		Old string `json:"old_name"`
+	}
+	type fixed struct {
+		ID string `json:"id"`
+	}
+	cases := []struct {
+		name string
+		b    schemaBinding
+		// wantBlocking is a substring of the blocking findings; "" wants none.
+		wantBlocking string
+		wantGone     int
+	}{
+		{"on record: a field the server stopped sending",
+			schemaBinding{schema: "X", goType: renamed{}, gone: []string{"old_name"}, notes: "#1 renames it"},
+			"", 1},
+		{"not on record: the same field is a phantom",
+			schemaBinding{schema: "X", goType: renamed{}},
+			"can never be populated", 0},
+		{"the fix has landed: the type no longer declares it",
+			schemaBinding{schema: "X", goType: fixed{}, gone: []string{"old_name"}, notes: "#1"},
+			"no longer declares it", 0},
+		{"the server sends it again",
+			schemaBinding{schema: "X", goType: fixed{}, gone: []string{"id"}, notes: "#1"},
+			"the schema declares it", 0},
+		{"no pull request named",
+			schemaBinding{schema: "X", goType: renamed{}, gone: []string{"old_name"}, notes: "renamed upstream"},
+			"naming the open pull request", 1},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var blocking []string
+			gone := 0
+			for _, f := range checkBinding(tc.b, sch, nil) {
+				switch {
+				case f.blocking:
+					blocking = append(blocking, f.detail)
+				case f.gone:
+					gone++
+				default:
+					t.Errorf("unexpected gap %s.%s: %s", f.schema, f.field, f.detail)
+				}
+			}
+			joined := strings.Join(blocking, "\n")
+			switch {
+			case tc.wantBlocking == "" && len(blocking) > 0:
+				t.Errorf("want no blocking finding, got:\n%s", joined)
+			case tc.wantBlocking != "" && !strings.Contains(joined, tc.wantBlocking):
+				t.Errorf("blocking findings did not mention %q:\n%s", tc.wantBlocking, joined)
+			}
+			if gone != tc.wantGone {
+				t.Errorf("gone findings: got %d, want %d", gone, tc.wantGone)
+			}
+		})
 	}
 }
