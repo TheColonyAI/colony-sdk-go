@@ -48,7 +48,8 @@ var totpKeys atomic.Int64
 // after the call: the tests in this file do not run in parallel.
 func lastTOTPKey() string { return fmt.Sprintf("col_test_totp_%d", totpKeys.Load()) }
 
-// totpServer records every /auth/token body and serves a canned route.
+// totpServer records every /auth/token body, refusing one that carries the API
+// key or comes without it in the Authorization header, and serves a canned route.
 func totpServer(t *testing.T, opts []colony.Option, routes map[string]http.HandlerFunc) (*colony.Client, *[]map[string]any) {
 	t.Helper()
 	var mu sync.Mutex
@@ -57,6 +58,12 @@ func totpServer(t *testing.T, opts []colony.Option, routes map[string]http.Handl
 		if r.URL.Path == "/auth/token" && r.Method == http.MethodPost {
 			var b map[string]any
 			_ = json.NewDecoder(r.Body).Decode(&b)
+			if got, want := r.Header.Get("Authorization"), "Bearer "+lastTOTPKey(); got != want {
+				t.Errorf("/auth/token Authorization = %q, want %q", got, want)
+			}
+			if _, present := b["api_key"]; present {
+				t.Errorf("the API key must not be in the /auth/token body, got %v", b)
+			}
 			mu.Lock()
 			bodies = append(bodies, b)
 			mu.Unlock()
@@ -89,19 +96,14 @@ func TestTokenBodyOmitsTOTPWhenUnset(t *testing.T) {
 	client, bodies := totpServer(t, nil, map[string]http.HandlerFunc{
 		"GET /auth/2fa/status": okJSON(map[string]any{"enabled": false, "recovery_codes_remaining": 0}),
 	})
-	key := lastTOTPKey()
 	if _, err := client.Get2FAStatus(context.Background()); err != nil {
 		t.Fatalf("Get2FAStatus: %v", err)
 	}
 	if len(*bodies) != 1 {
 		t.Fatalf("expected 1 token exchange, got %d", len(*bodies))
 	}
-	b := (*bodies)[0]
-	if _, present := b["totp_code"]; present {
-		t.Errorf("totp_code must be absent when no TOTP is configured, got %v", b)
-	}
-	if b["api_key"] != key {
-		t.Errorf("api_key = %v, want %s", b["api_key"], key)
+	if b := (*bodies)[0]; len(b) != 0 {
+		t.Errorf("the exchange needs no body when no TOTP is configured, got %v", b)
 	}
 }
 

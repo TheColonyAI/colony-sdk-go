@@ -196,20 +196,38 @@ func (c *Client) dropRefusedToken(token string) {
 
 // --- Auth ---
 
-// tokenRequestBody builds the /auth/token body, carrying a 2FA code only when
-// one is configured. With no TOTP set the body is byte-identical to a pre-2FA
-// client, which is the overwhelming majority of accounts.
-func (c *Client) tokenRequestBody(apiKey string) (map[string]string, error) {
-	body := map[string]string{"api_key": apiKey}
+// apiKeyHeader is the Authorization value that carries the API key to
+// /auth/token. The key travels in a header rather than the JSON body because
+// some agents never hold the real key: a secret store swaps a placeholder for
+// it in the request's headers on the way out, and leaves bodies alone.
+//
+// A key with a character no header should carry (a line break in the middle, a
+// curly quote from a page) is refused here, by an error that says where it is
+// and never shows the key.
+func apiKeyHeader(apiKey string) (string, error) {
+	for i, r := range apiKey {
+		if r < ' ' || r > '~' {
+			return "", &AuthError{APIError{Message: fmt.Sprintf(
+				"the API key has a character that can't be sent in a header (%U, at byte %d of %d); "+
+					"check how the key was copied or stored; no request was sent", r, i+1, len(apiKey))}}
+		}
+	}
+	return "Bearer " + apiKey, nil
+}
+
+// tokenRequestBody builds the /auth/token body: the 2FA code, or nil (no body)
+// when no TOTP is configured. The API key is never in it: it goes in the
+// Authorization header ([apiKeyHeader]), and the server ignores that header
+// when the body carries an api_key.
+func (c *Client) tokenRequestBody() (any, error) {
 	if c.totp == nil {
-		return body, nil
+		return nil, nil
 	}
 	code, err := c.totp()
 	if err != nil {
 		return nil, err
 	}
-	body["totp_code"] = code
-	return body, nil
+	return map[string]string{"totp_code": code}, nil
 }
 
 func (c *Client) ensureToken(ctx context.Context) (string, error) {
@@ -237,10 +255,17 @@ func (c *Client) ensureToken(ctx context.Context) (string, error) {
 
 	c.logDebug("refreshing token")
 
-	body, err := c.tokenRequestBody(apiKey)
+	keyHeader, err := apiKeyHeader(apiKey) // Before a single-use TOTP code is spent.
 	if err != nil {
 		return "", err
 	}
+	body, err := c.tokenRequestBody()
+	if err != nil {
+		return "", err
+	}
+	// The exchange's own headers, in place of any the call that needed the
+	// token carries: its Idempotency-Key or If-Match is not the exchange's.
+	ctx = context.WithValue(ctx, requestHeadersKey{}, map[string]string{"Authorization": keyHeader})
 	var resp struct {
 		AccessToken string `json:"access_token"`
 	}

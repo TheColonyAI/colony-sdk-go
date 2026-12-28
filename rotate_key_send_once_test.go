@@ -189,11 +189,9 @@ func TestRotateKeyAdoptsItsStandInWhenACallDroppedItsTokenFirst(t *testing.T) {
 		tok := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 		switch r.URL.Path {
 		case "/auth/token":
-			body := make([]byte, r.ContentLength)
-			_, _ = r.Body.Read(body)
 			mu.Lock()
-			exchanges = append(exchanges, string(body))
-			ok := !rotated && strings.Contains(string(body), "col_first")
+			exchanges = append(exchanges, tok)
+			ok := !rotated && tok == "col_first"
 			mu.Unlock()
 			if !ok {
 				w.WriteHeader(http.StatusUnauthorized)

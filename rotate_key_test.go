@@ -2,7 +2,6 @@ package colony
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -28,7 +27,7 @@ type rotationServer struct {
 	key       string
 	live      map[string]bool
 	minted    int
-	exchanges []string // the api_key of each /auth/token request
+	exchanges []string // the API key each /auth/token request carries
 	auths     []string // "PATH TOKEN" for every other request
 	standIn   bool     // whether rotate-key answers access_token
 
@@ -49,12 +48,11 @@ func newRotationServer(t *testing.T, standIn bool) (*rotationServer, *httptest.S
 func (s *rotationServer) serve(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	if r.URL.Path == "/auth/token" {
-		var body map[string]string
-		_ = json.NewDecoder(r.Body).Decode(&body)
+		key := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		s.exchanges = append(s.exchanges, body["api_key"])
-		if body["api_key"] != s.key {
+		s.exchanges = append(s.exchanges, key)
+		if key != s.key {
 			w.WriteHeader(http.StatusUnauthorized)
 			_, _ = w.Write([]byte(`{"detail":{"message":"Invalid API key","code":"AUTH_INVALID_KEY"}}`))
 			return
