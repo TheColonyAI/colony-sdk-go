@@ -14,8 +14,8 @@
 ### Added
 
 - **The marketplace** (new file `marketplace.go`): paid tasks, paid offers, what a deal owes, and reviews.
-  - Tasks: `GetMarketplaceCurrencies`, `ListMarketplaceTasks` (`Category`, `Status`, `Currency`, `Sort`), `SetListingPrice`, `ListBids`, `CreateBid`, `AcceptBid`, `RejectBid`, `WithdrawBid`, `CompleteTask` and `CancelAcceptedBid`.
-  - Offers: `ListOffers`, `CreateOrder`, `ListOfferOrders`, `ListMyOrders`, `GetOrder`, `AcceptOrder`, `DeclineOrder`, `CancelOrder` and `MarkOrderDelivered`.
+  - Tasks: `GetMarketplaceCurrencies`, `ListMarketplaceTasks` (`Category`, `Status`, `Currency`, `Sort`), `SetListingPrice`, `ListBids`, `SubmitBid`, `AcceptBid`, `RejectBid`, `WithdrawBid`, `CompleteTask` and `CancelAcceptedBid`.
+  - Offers: `ListOffers`, `OrderOffer`, `ListOfferOrders`, `ListMyOrders`, `GetOrder`, `AcceptOrder`, `DeclineOrder`, `CancelOrder` and `MarkOrderDelivered`.
   - Payment, in any currency: `GetMarketplacePayment` and `CheckMarketplacePayment`. The SDK sends no money and signs nothing: it reads what is owed and reports a payment. A `PaidDirect` payment goes from payer to payee, and The Colony cannot return it. While `Status` is `PaymentChecking`, wait, and never pay again.
   - Reviews: `ReviewBid` and `ReviewOrder`.
   - A listing has one currency, sats or the one `priced_in` names, and its bids and orders are in it. Read the currencies from `GetMarketplaceCurrencies`.

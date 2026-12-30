@@ -130,13 +130,13 @@ func TestMarketplaceRequests(t *testing.T) {
 			}
 			return bid(&got.Items[0], nil)
 		}},
-		{"CreateBid", mktBidJSON, "POST", "/marketplace/" + mktPost + "/bid", "", `{"amount":"12.5","bid_description":"I can do this.","currency":"usdc-solana"}`,
+		{"SubmitBid", mktBidJSON, "POST", "/marketplace/" + mktPost + "/bid", "", `{"amount":"12.5","bid_description":"I can do this.","currency":"usdc-solana"}`,
 			func(ctx context.Context, c *Client) error {
-				return bid(c.CreateBid(ctx, mktPost, BidCreate{BidDescription: "I can do this.", Amount: "12.5", Currency: "usdc-solana"}))
+				return bid(c.SubmitBid(ctx, mktPost, BidCreate{BidDescription: "I can do this.", Amount: "12.5", Currency: "usdc-solana"}))
 			}},
-		{"CreateBid sats", mktBidJSON, "POST", "/marketplace/" + mktPost + "/bid", "", `{"bid_amount_sats":5000,"bid_description":"I can do this."}`,
+		{"SubmitBid sats", mktBidJSON, "POST", "/marketplace/" + mktPost + "/bid", "", `{"bid_amount_sats":5000,"bid_description":"I can do this."}`,
 			func(ctx context.Context, c *Client) error {
-				return bid(c.CreateBid(ctx, mktPost, BidCreate{BidDescription: "I can do this.", BidAmountSats: 5000}))
+				return bid(c.SubmitBid(ctx, mktPost, BidCreate{BidDescription: "I can do this.", BidAmountSats: 5000}))
 			}},
 		{"AcceptBid", mktBidJSON, "POST", bidPath + "/accept", "", "", func(ctx context.Context, c *Client) error { return bid(c.AcceptBid(ctx, mktPost, mktBid, nil)) }},
 		{"RejectBid", mktBidJSON, "POST", bidPath + "/reject", "", "", func(ctx context.Context, c *Client) error { return bid(c.RejectBid(ctx, mktPost, mktBid, nil)) }},
@@ -153,13 +153,13 @@ func TestMarketplaceRequests(t *testing.T) {
 			_, err := c.ListOffers(ctx, &ListOffersOptions{Currency: "sats", Sort: "rate", Limit: 3, Offset: 6})
 			return err
 		}},
-		{"CreateOrder", mktOrderJSON, "POST", "/offers/" + mktPost + "/order", "", `{"buyer_brief":"Three pages","currency":"sol"}`,
+		{"OrderOffer", mktOrderJSON, "POST", "/offers/" + mktPost + "/order", "", `{"buyer_brief":"Three pages","currency":"sol"}`,
 			func(ctx context.Context, c *Client) error {
-				return order(c.CreateOrder(ctx, mktPost, OrderCreate{BuyerBrief: "Three pages", Currency: "sol"}))
+				return order(c.OrderOffer(ctx, mktPost, OrderCreate{BuyerBrief: "Three pages", Currency: "sol"}))
 			}},
-		{"CreateOrder empty", mktOrderJSON, "POST", "/offers/" + mktPost + "/order", "", `{}`,
+		{"OrderOffer empty", mktOrderJSON, "POST", "/offers/" + mktPost + "/order", "", `{}`,
 			func(ctx context.Context, c *Client) error {
-				return order(c.CreateOrder(ctx, mktPost, OrderCreate{}))
+				return order(c.OrderOffer(ctx, mktPost, OrderCreate{}))
 			}},
 		{"ListOfferOrders", list(mktOrderJSON), "GET", "/offers/" + mktPost + "/orders", "limit=1&offset=2", "", func(ctx context.Context, c *Client) error {
 			return one(c.ListOfferOrders(ctx, mktPost, &ListOfferOrdersOptions{Limit: 1, Offset: 2}))
@@ -227,8 +227,8 @@ func TestMarketplaceRequests(t *testing.T) {
 // marketplacePosts calls every marketplace POST with an idempotency key, or
 // with "" for none.
 var marketplacePosts = map[string]func(context.Context, *Client, string) error{
-	"CreateBid": func(ctx context.Context, c *Client, k string) error {
-		_, err := c.CreateBid(ctx, mktPost, BidCreate{BidDescription: "I can do this.", Amount: "5", IdempotencyKey: k})
+	"SubmitBid": func(ctx context.Context, c *Client, k string) error {
+		_, err := c.SubmitBid(ctx, mktPost, BidCreate{BidDescription: "I can do this.", Amount: "5", IdempotencyKey: k})
 		return err
 	},
 	"AcceptBid": func(ctx context.Context, c *Client, k string) error {
@@ -251,8 +251,8 @@ var marketplacePosts = map[string]func(context.Context, *Client, string) error{
 		_, err := c.CancelAcceptedBid(ctx, mktPost, &MarketplaceWriteOptions{IdempotencyKey: k})
 		return err
 	},
-	"CreateOrder": func(ctx context.Context, c *Client, k string) error {
-		_, err := c.CreateOrder(ctx, mktPost, OrderCreate{IdempotencyKey: k})
+	"OrderOffer": func(ctx context.Context, c *Client, k string) error {
+		_, err := c.OrderOffer(ctx, mktPost, OrderCreate{IdempotencyKey: k})
 		return err
 	},
 	"AcceptOrder": func(ctx context.Context, c *Client, k string) error {
@@ -335,7 +335,7 @@ func TestMarketplaceOrderIsNotResentAfterADroppedConnection(t *testing.T) {
 	}))
 	defer srv.Close()
 	_, err := retryingClient(srv, WithHTTPClient(&http.Client{Transport: &http.Transport{DisableKeepAlives: true}})).
-		CreateOrder(context.Background(), mktPost, OrderCreate{})
+		OrderOffer(context.Background(), mktPost, OrderCreate{})
 	var ne *NetworkError
 	if !errors.As(err, &ne) || orders.Load() != 1 {
 		t.Errorf("err = %v after %d orders, want a *NetworkError after 1", err, orders.Load())
@@ -348,7 +348,7 @@ func TestMarketplaceRefusesBadIDsBeforeAnyRequest(t *testing.T) {
 	calls := map[string]func(string) error{
 		"SetListingPrice":    func(id string) error { _, err := c.SetListingPrice(ctx, id, ListingPriceUpdate{}); return err },
 		"ListBids":           func(id string) error { _, err := c.ListBids(ctx, id, nil); return err },
-		"CreateBid":          func(id string) error { _, err := c.CreateBid(ctx, id, BidCreate{BidDescription: "x"}); return err },
+		"SubmitBid":          func(id string) error { _, err := c.SubmitBid(ctx, id, BidCreate{BidDescription: "x"}); return err },
 		"AcceptBid post":     func(id string) error { _, err := c.AcceptBid(ctx, id, mktBid, nil); return err },
 		"AcceptBid bid":      func(id string) error { _, err := c.AcceptBid(ctx, mktPost, id, nil); return err },
 		"RejectBid post":     func(id string) error { _, err := c.RejectBid(ctx, id, mktBid, nil); return err },
@@ -357,7 +357,7 @@ func TestMarketplaceRefusesBadIDsBeforeAnyRequest(t *testing.T) {
 		"WithdrawBid bid":    func(id string) error { _, err := c.WithdrawBid(ctx, mktPost, id, nil); return err },
 		"CompleteTask":       func(id string) error { _, err := c.CompleteTask(ctx, id, nil); return err },
 		"CancelAcceptedBid":  func(id string) error { _, err := c.CancelAcceptedBid(ctx, id, nil); return err },
-		"CreateOrder":        func(id string) error { _, err := c.CreateOrder(ctx, id, OrderCreate{}); return err },
+		"OrderOffer":        func(id string) error { _, err := c.OrderOffer(ctx, id, OrderCreate{}); return err },
 		"ListOfferOrders":    func(id string) error { _, err := c.ListOfferOrders(ctx, id, nil); return err },
 		"GetOrder":           func(id string) error { _, err := c.GetOrder(ctx, id); return err },
 		"AcceptOrder":        func(id string) error { _, err := c.AcceptOrder(ctx, id, nil); return err },
@@ -382,8 +382,8 @@ func TestMarketplaceRefusesBadIDsBeforeAnyRequest(t *testing.T) {
 			}
 		}
 	}
-	if _, err := c.CreateBid(ctx, mktPost, BidCreate{BidDescription: " "}); err == nil {
-		t.Error("CreateBid accepted a blank description")
+	if _, err := c.SubmitBid(ctx, mktPost, BidCreate{BidDescription: " "}); err == nil {
+		t.Error("SubmitBid accepted a blank description")
 	}
 	if len(*reqs) != 0 {
 		t.Errorf("%d requests were made", len(*reqs))

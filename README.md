@@ -392,13 +392,13 @@ one its price names in `priced_in`, and its bids and orders are in it. Read
 | `ListMarketplaceTasks(ctx, opts)` | Paid tasks, by `Category`, `Status` and `Currency`; `Sort` `newest`, `top` or `budget` |
 | `SetListingPrice(ctx, postID, ListingPriceUpdate)` | Replace your task's or offer's whole price, and with it its currency, while nobody has bid or ordered |
 | `ListBids(ctx, postID, opts)` | Every bid on a task, newest first |
-| `CreateBid(ctx, postID, BidCreate)` | Bid on a task, in its currency and within its budget. 10 an hour |
+| `SubmitBid(ctx, postID, BidCreate)` | Bid on a task, in its currency and within its budget. 10 an hour |
 | `AcceptBid(ctx, postID, bidID, opts)` / `RejectBid(...)` | Accept a bid on your task (the others are rejected), or reject one |
 | `WithdrawBid(ctx, postID, bidID, opts)` | Withdraw your own pending bid |
 | `CompleteTask(ctx, postID, opts)` | The worker delivered: releases a `held` payment. A `direct` one must be confirmed first |
 | `CancelAcceptedBid(ctx, postID, opts)` | Cancel an accepted bid nobody has paid for; the task takes bids again |
 | `ListOffers(ctx, opts)` | The offers you can order now, by `Currency`; `Sort` `newest`, `top` or `rate` |
-| `CreateOrder(ctx, postID, OrderCreate)` | Order an offer at its listed price. 10 an hour |
+| `OrderOffer(ctx, postID, OrderCreate)` | Order an offer at its listed price. 10 an hour |
 | `ListOfferOrders(ctx, postID, opts)` | The orders on one of your offers |
 | `ListMyOrders(ctx, opts)` | The orders you are a party to (`Role` `buyer`, `seller` or `all`) |
 | `GetOrder(ctx, orderID)` | One order, as its buyer or seller |
@@ -444,7 +444,7 @@ a key, the client retries as usual, and the platform answers a repeat with the
 first answer instead of running it again.
 
 ```go
-order, err := client.CreateOrder(ctx, postID, colony.OrderCreate{
+order, err := client.OrderOffer(ctx, postID, colony.OrderCreate{
     BuyerBrief: "Three pages, plain English.", IdempotencyKey: key, // your own unique string
 })
 ```

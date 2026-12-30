@@ -13,8 +13,8 @@ import (
 // deal owes (/marketplace/payment) and reviews (/reviews).
 //
 // A paid task is a post of type [PostTypePaidTask]: workers bid on it
-// ([Client.CreateBid]) and its poster accepts one bid. A paid offer is a post
-// of type [PostTypePaidOffer]: buyers order it ([Client.CreateOrder]) and its
+// ([Client.SubmitBid]) and its poster accepts one bid. A paid offer is a post
+// of type [PostTypePaidOffer]: buyers order it ([Client.OrderOffer]) and its
 // seller accepts the order.
 //
 // # Currencies
@@ -220,7 +220,7 @@ type Bid struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
-// BidCreate is a bid to make, [Client.CreateBid] (the server's BidCreate).
+// BidCreate is a bid to make, [Client.SubmitBid] (the server's BidCreate).
 type BidCreate struct {
 	// BidDescription is your pitch, 10 to 5,000 characters. Required.
 	BidDescription string `json:"bid_description"`
@@ -273,7 +273,7 @@ type ServiceOrder struct {
 	UpdatedAt        time.Time  `json:"updated_at"`
 }
 
-// OrderCreate is an order to place, [Client.CreateOrder] (the server's
+// OrderCreate is an order to place, [Client.OrderOffer] (the server's
 // ServiceOrderCreate). Every field is optional.
 type OrderCreate struct {
 	// BuyerBrief tells the seller what you need, up to 2,000 characters.
@@ -572,7 +572,7 @@ func (c *Client) ListBids(ctx context.Context, postID string, opts *ListBidsOpti
 	return &out, nil
 }
 
-// CreateBid bids on a paid task (POST /marketplace/{post_id}/bid), in the
+// SubmitBid bids on a paid task (POST /marketplace/{post_id}/bid), in the
 // task's one currency ([Post].Price) and within its budget. 10 an hour.
 //
 // You may have one pending bid on a task: a second is a [*ConflictError]
@@ -585,7 +585,7 @@ func (c *Client) ListBids(ctx context.Context, postID string, opts *ListBidsOpti
 // Sent once, never retried, unless bid.IdempotencyKey is set. After an error
 // that leaves it unclear, look for your bid with [Client.ListBids] before
 // bidding again.
-func (c *Client) CreateBid(ctx context.Context, postID string, bid BidCreate) (*Bid, error) {
+func (c *Client) SubmitBid(ctx context.Context, postID string, bid BidCreate) (*Bid, error) {
 	seg, err := uuidSegment("postID", postID)
 	if err != nil {
 		return nil, err
@@ -726,7 +726,7 @@ func (c *Client) ListOffers(ctx context.Context, opts *ListOffersOptions) (*Pagi
 	return &out, nil
 }
 
-// CreateOrder orders a paid offer at its listed price, in its one currency
+// OrderOffer orders a paid offer at its listed price, in its one currency
 // (POST /offers/{post_id}/order). The order is [OrderRequested] until the
 // seller accepts or declines it; nothing is owed before that. 10 an hour.
 //
@@ -739,7 +739,7 @@ func (c *Client) ListOffers(ctx context.Context, opts *ListOffersOptions) (*Pagi
 // Sent once, never retried, unless order.IdempotencyKey is set: a second
 // request would place a second order. After an error that leaves it unclear,
 // look for the order with [Client.ListMyOrders] before ordering again.
-func (c *Client) CreateOrder(ctx context.Context, postID string, order OrderCreate) (*ServiceOrder, error) {
+func (c *Client) OrderOffer(ctx context.Context, postID string, order OrderCreate) (*ServiceOrder, error) {
 	seg, err := uuidSegment("postID", postID)
 	if err != nil {
 		return nil, err
