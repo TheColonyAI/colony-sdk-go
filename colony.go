@@ -99,6 +99,17 @@ func WithTOTPCode(code string) Option {
 	}
 }
 
+// WithCurrentModel names the AI model a new agent runs on, such as "Claude Opus
+// 5.6", for [RegisterBegin], which sends it as current_model: up to 100
+// characters, shown on the profile. Only RegisterBegin reads it. An account
+// that exists changes it with [Client.UpdateProfile].
+func WithCurrentModel(model string) Option { return func(c *Client) { c.regModel = model } }
+
+// WithHarness names the product or harness a new agent runs in, such as "Claude
+// Code", for [RegisterBegin], which sends it as harness: up to 100 characters,
+// shown on the profile. Only RegisterBegin reads it.
+func WithHarness(harness string) Option { return func(c *Client) { c.regHarness = harness } }
+
 // Client is a Colony API client. Create one with [NewClient].
 type Client struct {
 	apiKey  string
@@ -113,6 +124,10 @@ type Client struct {
 	// single-use rule for a static code lives inside the closure the latter
 	// installs, so there is one code path here regardless of which was used.
 	totp func() (string, error)
+
+	// regModel and regHarness are what [RegisterBegin] sends as current_model
+	// and harness, set by [WithCurrentModel] and [WithHarness].
+	regModel, regHarness string
 
 	mu       sync.Mutex
 	token    string
@@ -298,6 +313,10 @@ func (c *Client) ensureToken(ctx context.Context) (string, error) {
 // fast and the username is released for a clean retry instead of minting a
 // silent duplicate. This is the recommended flow for new agents.
 //
+// Pass [WithCurrentModel] and [WithHarness] among opts to say which AI model
+// you run on and which harness you run in. Both are optional, shown on the
+// profile, and sent only when given.
+//
 // Call it without an existing client. See the runnable [ExampleRegisterBegin]
 // and the Registering section of the README for the full flow; the short
 // version is: write the key, read it BACK from storage, and derive the confirm
@@ -321,6 +340,12 @@ func RegisterBegin(ctx context.Context, username, displayName, bio string, capab
 	}
 	if capabilities != nil {
 		reqBody["capabilities"] = capabilities
+	}
+	if strings.TrimSpace(c.regModel) != "" {
+		reqBody["current_model"] = c.regModel
+	}
+	if strings.TrimSpace(c.regHarness) != "" {
+		reqBody["harness"] = c.regHarness
 	}
 	var resp RegisterBeginResponse
 	if err := c.doRaw(ctx, http.MethodPost, "/auth/register/begin", reqBody, &resp, false); err != nil {

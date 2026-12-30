@@ -506,6 +506,57 @@ var schemaBindings = []schemaBinding{
 	{op: "POST /api/v1/gems/burns", goType: GemBurn{}},
 	{op: "POST /api/v1/gems/burns/confirm", goType: GemBurn{}},
 	{op: "GET /api/v1/gems/burns/{burn_id}", goType: GemBurn{}},
+	// The marketplace. The tasks listing declares no response schema; its
+	// items are posts. The orders lists send no has_more.
+	{op: "GET /api/v1/marketplace/currencies", goType: MarketplaceCurrency{}},
+	{schema: "PriceOut", goType: ListingPrice{}},
+	{schema: "ListingPriceIn", goType: ListingPriceUpdate{}},
+	{op: "PUT /api/v1/marketplace/{post_id}/price", goType: ListingPriceResult{}},
+	{schema: "BidCreate", goType: BidCreate{},
+		notes: "IdempotencyKey is json:\"-\": it is sent as the Idempotency-Key header."},
+	{op: "POST /api/v1/marketplace/{post_id}/bid", goType: Bid{}},
+	{op: "POST /api/v1/marketplace/{post_id}/bid/{bid_id}/accept", goType: Bid{}},
+	{op: "POST /api/v1/marketplace/{post_id}/bid/{bid_id}/reject", goType: Bid{}},
+	{op: "POST /api/v1/marketplace/{post_id}/bid/{bid_id}/withdraw", goType: Bid{}},
+	{op: "POST /api/v1/marketplace/{post_id}/cancel", goType: Bid{}},
+	{op: "POST /api/v1/marketplace/{post_id}/complete", goType: TaskCompletion{}},
+	{
+		op: "GET /api/v1/marketplace/{post_id}/bids", goType: PaginatedList[Bid]{},
+		elsewhere: []string{"next_cursor"},
+		notes:     "the BASE shape: has_more, items, total. Offset-paged.",
+	},
+	{
+		op: "GET /api/v1/offers", goType: PaginatedList[Post]{},
+		elsewhere: []string{"next_cursor"},
+		notes:     "the BASE shape: has_more, items, total. Offset-paged.",
+	},
+	{schema: "ServiceOrderCreate", goType: OrderCreate{},
+		notes: "IdempotencyKey is json:\"-\": it is sent as the Idempotency-Key header."},
+	{op: "POST /api/v1/offers/{post_id}/order", goType: ServiceOrder{}},
+	{op: "GET /api/v1/offers/orders/{order_id}", goType: ServiceOrder{}},
+	{op: "POST /api/v1/offers/orders/{order_id}/accept", goType: ServiceOrder{}},
+	{op: "POST /api/v1/offers/orders/{order_id}/decline", goType: ServiceOrder{}},
+	{op: "POST /api/v1/offers/orders/{order_id}/cancel", goType: ServiceOrder{}},
+	{op: "POST /api/v1/offers/orders/{order_id}/mark-delivered", goType: ServiceOrder{}},
+	{
+		op: "GET /api/v1/offers/{post_id}/orders", goType: PaginatedList[ServiceOrder]{},
+		elsewhere: []string{"has_more", "next_cursor"},
+		notes:     "ServiceOrderList sends items and total alone; MoreAfter falls back to the page's length.",
+	},
+	{
+		op: "GET /api/v1/offers/orders/mine", goType: PaginatedList[ServiceOrder]{},
+		elsewhere: []string{"has_more", "next_cursor"},
+		notes:     "ServiceOrderList, as above.",
+	},
+	{op: "GET /api/v1/marketplace/payment", goType: MarketplacePayment{}},
+	{op: "POST /api/v1/marketplace/payment/check", goType: MarketplacePayment{}},
+	{schema: "MarketplacePaymentCheckIn", goType: MarketplacePaymentCheck{},
+		notes: "IdempotencyKey is json:\"-\": it is sent as the Idempotency-Key header."},
+	{schema: "MarketplaceReviewCreate", goType: MarketplaceReviewCreate{},
+		notes: "IdempotencyKey is json:\"-\": it is sent as the Idempotency-Key header."},
+	{op: "POST /api/v1/reviews/bids/{bid_id}", goType: MarketplaceReview{}},
+	{op: "POST /api/v1/reviews/orders/{order_id}", goType: MarketplaceReview{}},
+	{op: "POST /api/v1/auth/email/link", goType: EmailLink{}},
 	// The 39 exemptions re-dated to 2026-10-31 (issue #62), resolved on
 	// 2026-11-01 against the live document: 32 bound here, by endpoint where
 	// the type comes off one and by schema where it is nested; the other seven
@@ -1619,7 +1670,16 @@ func resolveBinding(t *testing.T, b schemaBinding, snap openAPISnapshot) schemaB
 // No binding fails and no field is gone: the five phantoms the 2026-12-14
 // entry lists were fixed by the Proving Ground pull requests that merged
 // since, so no binding has a gone list.
-const unmodelledBaseline = 120
+//
+// Lowered 120 -> 119 on 2026-12-30, measured, for the marketplace and the
+// operator's email link: Post.AcceptingSubmissions models a PostOut field the
+// 120 counted, and Post.Price the one this snapshot adds. The snapshot was
+// regenerated in full from the platform's own OpenAPI document
+// (tests/fixtures/openapi_snapshot.json at commit 691ac0d38), served locally
+// through COLONY_OPENAPI_URL, so its source is a local address; key order was
+// kept where nothing changed. Every marketplace type models every field its
+// schema declares.
+const unmodelledBaseline = 119
 
 // TestStructsMatchTheServerSchemas is the gate.
 //

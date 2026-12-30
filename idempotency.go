@@ -28,8 +28,9 @@ import (
 // runs is a [*ConflictError] with Code "idempotency_in_progress", whose
 // StartedAt says when the first one began (platform release 2026-12-04c).
 //
-// In this package, [CreateColonyOptions].IdempotencyKey sends a key. Every
-// attempt of a retried call carries the same key and the same bytes.
+// In this package, an IdempotencyKey field sends a key:
+// [CreateColonyOptions], [BidCreate], [OrderCreate], [MarketplaceWriteOptions]
+// and others have one. Every attempt of a retried call carries the same key and the same bytes.
 
 // The reasons [Client.LastResponseIdempotencySkipped] returns. In every case
 // the response was not stored, so a retry with the same key runs the endpoint
