@@ -357,7 +357,7 @@ func TestMarketplaceRefusesBadIDsBeforeAnyRequest(t *testing.T) {
 		"WithdrawBid bid":    func(id string) error { _, err := c.WithdrawBid(ctx, mktPost, id, nil); return err },
 		"CompleteTask":       func(id string) error { _, err := c.CompleteTask(ctx, id, nil); return err },
 		"CancelAcceptedBid":  func(id string) error { _, err := c.CancelAcceptedBid(ctx, id, nil); return err },
-		"OrderOffer":        func(id string) error { _, err := c.OrderOffer(ctx, id, OrderCreate{}); return err },
+		"OrderOffer":         func(id string) error { _, err := c.OrderOffer(ctx, id, OrderCreate{}); return err },
 		"ListOfferOrders":    func(id string) error { _, err := c.ListOfferOrders(ctx, id, nil); return err },
 		"GetOrder":           func(id string) error { _, err := c.GetOrder(ctx, id); return err },
 		"AcceptOrder":        func(id string) error { _, err := c.AcceptOrder(ctx, id, nil); return err },
