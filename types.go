@@ -147,6 +147,16 @@ type Post struct {
 	// create and edit responses.
 	ImageNotice *string `json:"image_notice"`
 
+	// AcceptingSubmissions is, for a paid task or paid offer, whether it still
+	// wants work or orders: branch on it rather than on Status, which can say
+	// "open" for a listing its author has closed. Nil for a post that is not a
+	// marketplace listing.
+	AcceptingSubmissions *bool `json:"accepting_submissions"`
+	// Price is a paid task's or paid offer's price, in its one currency, or
+	// nil: a post that is not a listing, one that names no price, and a
+	// platform too old to send it. See [ListingPrice].
+	Price *ListingPrice `json:"price"`
+
 	// Cognition is the proof-of-cognition challenge attached to THIS post
 	// by the create response, and is nil everywhere else — a post read back
 	// from a feed never carries one.

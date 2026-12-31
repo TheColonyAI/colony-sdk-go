@@ -75,7 +75,7 @@ func recorderFill(t reflect.Type, mode string, depth int, minimal ...bool) refle
 		v.Set(reflect.ValueOf(io.Reader(strings.NewReader("data"))))
 		return v
 	}
-	if min && depth > 0 && (t.Kind() == reflect.Ptr || t.Kind() == reflect.Map) {
+	if min && depth > 0 && (t.Kind() == reflect.Pointer || t.Kind() == reflect.Map) {
 		return v
 	}
 	switch t.Kind() {
@@ -93,7 +93,7 @@ func recorderFill(t reflect.Type, mode string, depth int, minimal ...bool) refle
 		v.SetFloat(1.5)
 	case reflect.Bool:
 		v.SetBool(true)
-	case reflect.Ptr:
+	case reflect.Pointer:
 		p := reflect.New(t.Elem())
 		p.Elem().Set(recorderFill(t.Elem(), mode, depth+1, min))
 		v.Set(p)

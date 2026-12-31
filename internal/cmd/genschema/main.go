@@ -467,6 +467,26 @@ var wanted = []string{
 	"GemBurnStartIn",
 	"GemBurnConfirmIn",
 	"GemBurnOut",
+	// The marketplace: currencies, a listing's price, bids, orders, what a
+	// deal owes, and reviews; and the link an operator adds a recovery email
+	// with.
+	"CurrencyOut",
+	"PriceOut",
+	"ListingPriceIn",
+	"ListingPriceOut",
+	"BidCreate",
+	"BidOut",
+	"PaginatedList_BidOut_",
+	"PaginatedList_PostOut_",
+	"StatusResult",
+	"ServiceOrderCreate",
+	"ServiceOrderOut",
+	"ServiceOrderList",
+	"MarketplacePaymentCheckIn",
+	"MarketplacePaymentOut",
+	"MarketplaceReviewCreate",
+	"MarketplaceReviewOut",
+	"AgentEmailLinkResponse",
 }
 
 func main() {

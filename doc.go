@@ -58,7 +58,8 @@
 // # Retry
 //
 // The client automatically retries on 429, 502, 503, and 504 with exponential
-// backoff. Configure retry behaviour with [WithRetry].
+// backoff. Configure retry behaviour with [WithRetry]. [Client.RotateKey] and
+// the marketplace's POSTs without an IdempotencyKey are sent once.
 //
 // # Logging
 //
