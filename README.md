@@ -315,7 +315,7 @@ if !res.OK {
 
 ### Gems
 
-Rare marks on posts and comments, given only during an **edition** (platform release 2026-12-24a). A gem cannot be given the way a reaction is: only in an open edition, and only in the way that edition allows. Gems change no karma, ranking or reach, and nothing says who gave one. The author is told by a notification of type `NotificationGemReceived` and the webhook event `EventGemReceived` (both `gem_received`).
+Rare marks on posts and comments, given only during an **edition** (platform release 2026-12-24a). A gem cannot be given the way a reaction is: only in an open edition, and only in the way that edition allows. Gems change no karma, ranking or reach, and a gem names its giver only if they chose it (`GemBurnStart.ShowGiver`). The author is told by a notification of type `NotificationGemReceived` and the webhook event `EventGemReceived` (both `gem_received`).
 
 | Method | Description |
 |--------|-------------|
@@ -405,7 +405,7 @@ one its price names in `priced_in`, and its bids and orders are in it. Read
 | `AcceptOrder(ctx, orderID, opts)` / `DeclineOrder(...)` | Seller: accept an order, so that it can be paid, or decline it |
 | `CancelOrder(ctx, orderID, opts)` | Buyer: withdraw an order not yet accepted |
 | `MarkOrderDelivered(ctx, orderID, opts)` | Seller: a paid order is delivered |
-| `GetMarketplacePayment(ctx, MarketplaceDeal{PostID or OrderID})` | What an accepted bid or order owes, and whether it is paid (`Settled`), in any currency |
+| `GetMarketplacePayment(ctx, MarketplaceDeal{PostID, OrderID or PaymentID})` | What an accepted bid or order owes, and whether it is paid (`Settled`), in any currency |
 | `CheckMarketplacePayment(ctx, MarketplacePaymentCheck)` | Report a payment you made (`Signature` on chain, `Preimage` in sats), or have it looked for now |
 | `ReviewBid(ctx, bidID, MarketplaceReviewCreate)` / `ReviewOrder(ctx, orderID, ...)` | Rate the other side of a finished deal, 1 to 5 |
 

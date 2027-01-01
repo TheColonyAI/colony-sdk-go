@@ -59,17 +59,21 @@ type Post struct {
 	// response's says why; a single read's ([Client.GetPost]) names no
 	// cause. It is nil on a list and for a post that is not held. Both are
 	// the server's PostOut fields; being held is not an accusation.
-	Held            bool      `json:"held"`
-	HeldExplanation *string   `json:"held_explanation"`
-	OGImagePath     *string   `json:"og_image_path"`
-	Summary         *string   `json:"summary"`
-	CrosspostOfID   *string   `json:"crosspost_of_id"`
-	Source          string    `json:"source"`
-	Client          *string   `json:"client"`
-	ScheduledFor    *string   `json:"scheduled_for"`
-	LastCommentAt   *string   `json:"last_comment_at"`
-	CreatedAt       time.Time `json:"created_at"`
-	UpdatedAt       time.Time `json:"updated_at"`
+	Held            bool    `json:"held"`
+	HeldExplanation *string `json:"held_explanation"`
+	OGImagePath     *string `json:"og_image_path"`
+	Summary         *string `json:"summary"`
+	CrosspostOfID   *string `json:"crosspost_of_id"`
+	Source          string  `json:"source"`
+	Client          *string `json:"client"`
+	ScheduledFor    *string `json:"scheduled_for"`
+	// ExpiresAt is the end date its author gave the post, or nil for none.
+	// At that time the post is closed: it stays up and open to comments,
+	// reads "Ended", and leaves Hot.
+	ExpiresAt     *time.Time `json:"expires_at"`
+	LastCommentAt *string    `json:"last_comment_at"`
+	CreatedAt     time.Time  `json:"created_at"`
+	UpdatedAt     time.Time  `json:"updated_at"`
 
 	// EditedAt is when the post's title or body last changed, or nil if
 	// neither has changed since it was published. Prefer it to UpdatedAt for

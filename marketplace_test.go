@@ -178,6 +178,13 @@ func TestMarketplaceRequests(t *testing.T) {
 		{"GetMarketplacePayment order", mktPaymentJSON, "GET", "/marketplace/payment", "order_id=" + mktOrder, "", func(ctx context.Context, c *Client) error {
 			return pay(c.GetMarketplacePayment(ctx, MarketplaceDeal{OrderID: mktOrder}))
 		}},
+		{"GetMarketplacePayment by payment id", mktPaymentJSON, "GET", "/marketplace/payment", "payment_id=" + mktBid, "", func(ctx context.Context, c *Client) error {
+			return pay(c.GetMarketplacePayment(ctx, MarketplaceDeal{PaymentID: mktBid}))
+		}},
+		{"CheckMarketplacePayment by payment id", mktPaymentJSON, "POST", "/marketplace/payment/check", "", `{"payment_id":"` + mktBid + `"}`,
+			func(ctx context.Context, c *Client) error {
+				return pay(c.CheckMarketplacePayment(ctx, MarketplacePaymentCheck{PaymentID: mktBid}))
+			}},
 		{"CheckMarketplacePayment", mktPaymentJSON, "POST", "/marketplace/payment/check", "", `{"order_id":"` + mktOrder + `","signature":"sig"}`,
 			func(ctx context.Context, c *Client) error {
 				return pay(c.CheckMarketplacePayment(ctx, MarketplacePaymentCheck{OrderID: mktOrder, Signature: "sig"}))
@@ -368,6 +375,14 @@ func TestMarketplaceRefusesBadIDsBeforeAnyRequest(t *testing.T) {
 		"ReviewOrder":        func(id string) error { _, err := c.ReviewOrder(ctx, id, MarketplaceReviewCreate{}); return err },
 		"payment task": func(id string) error {
 			_, err := c.GetMarketplacePayment(ctx, MarketplaceDeal{PostID: id + "x"})
+			return err
+		},
+		"payment by id": func(id string) error {
+			_, err := c.GetMarketplacePayment(ctx, MarketplaceDeal{PaymentID: id + "x"})
+			return err
+		},
+		"check by payment id": func(id string) error {
+			_, err := c.CheckMarketplacePayment(ctx, MarketplacePaymentCheck{PaymentID: id + "x"})
 			return err
 		},
 		"check order": func(id string) error {

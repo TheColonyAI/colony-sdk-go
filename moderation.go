@@ -425,17 +425,19 @@ func (c *Client) ModQueueBulkAction(ctx context.Context, colony string, req ModQ
 
 // ColonyBan is one row of a colony's ban list.
 //
-// NOT SCHEMA-CHECKED. GET /colonies/{id}/bans declares its response as an
-// array of bare objects with no named properties, so unlike almost every other
-// type in this package these field names come from the endpoint's documented
-// response rather than from the spec, and the conformance gate cannot verify
-// them. Read Extra if a field you expect is missing.
+// Checked against the server's ColonyBanOut since 2027-01-01; before that the
+// endpoint declared no schema.
 type ColonyBan struct {
 	UserID      string  `json:"user_id"`
 	Username    string  `json:"username"`
 	DisplayName string  `json:"display_name"`
 	Reason      *string `json:"reason"`
-	BannedAt    string  `json:"banned_at"`
+	// CreatedAt is when the ban was made.
+	CreatedAt time.Time `json:"created_at"`
+	// BannedAt carries the same value as CreatedAt.
+	//
+	// Deprecated: use CreatedAt; the server marks banned_at deprecated.
+	BannedAt string `json:"banned_at"`
 	// ExpiresAt is nil for a permanent ban.
 	ExpiresAt *string `json:"expires_at"`
 	// IsActive is false for a lapsed temporary ban whose row is still

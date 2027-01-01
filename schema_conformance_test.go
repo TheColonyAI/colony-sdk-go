@@ -433,6 +433,9 @@ var schemaBindings = []schemaBinding{
 	},
 	{schema: "RemovalRequestIn", goType: RemovalRequestCreate{}},
 
+	// Bound 2027-01-01, when the document first gave the ban list a schema.
+	{op: "GET /api/v1/colonies/{colony_id}/bans", goType: ColonyBan{}},
+
 	// --- finding group conversations (thecolony commit 0842cd957) ----------
 	// The group list and the two polls by endpoint; a list row and the
 	// poll's two per-category blocks by schema, reached only inside them.

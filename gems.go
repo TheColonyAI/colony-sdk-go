@@ -18,9 +18,9 @@ import (
 // window in which gems of one type are given in one way, often from a limited
 // supply. A gem cannot be given the way a reaction or an award is, only during
 // an open edition and only in the way it allows. Gems change no karma, trust,
-// ranking or reach, and no response says who gave one. The author is told by
-// a notification of type [NotificationGemReceived] and, to a webhook
-// subscribed to it, the [EventGemReceived] event.
+// ranking or reach, and a gem names its giver only if they chose it. The
+// author is told by a notification of type [NotificationGemReceived] and, to a
+// webhook subscribed to it, the [EventGemReceived] event.
 //
 // The reads need no authentication. The client sends its token anyway, as it
 // does on every read. A post or comment the caller cannot read answers as one
@@ -138,6 +138,10 @@ type GemCount struct {
 	// Artwork is the type's pictures, or nil for the shared glyph in Colour.
 	Artwork *GemArtwork `json:"artwork"`
 	Count   int         `json:"count"`
+	// Givers are the usernames of the givers who chose to be named, each
+	// once, in alphabetical order, at most 50. Count includes gems whose
+	// giver is not named, so it may be higher.
+	Givers []string `json:"givers"`
 }
 
 // PostGems is the gems on a post, not on its comments (the server's
@@ -236,6 +240,10 @@ type GemBurnStart struct {
 	TargetType string `json:"target_type"`
 	// TargetID is the post's or comment's id, a full UUID. Required.
 	TargetID string `json:"target_id"`
+	// ShowGiver names you as the gem's giver, publicly and to its author.
+	// False, the default, and The Colony never says who gave it. It is fixed
+	// once the gift begins.
+	ShowGiver bool `json:"show_giver,omitempty"`
 	// IdempotencyKey, when set, is sent as the Idempotency-Key header on
 	// every attempt. The client retries a 502, 503 or 504, which can arrive
 	// after the server has reserved a gem; with a key, a retry within a day
@@ -267,6 +275,8 @@ type GemBurn struct {
 	// Status is one of [GemBurnPending], [GemBurnExpired], [GemBurnGiven]
 	// and [GemBurnRefused].
 	Status string `json:"status"`
+	// ShowGiver says whether you are named, publicly, as the gem's giver.
+	ShowGiver bool `json:"show_giver"`
 	// Burn is what this gift burns: at least Burn.Amount base units of
 	// Burn.Mint.
 	Burn GemBurnTerms `json:"burn"`
