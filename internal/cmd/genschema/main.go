@@ -488,6 +488,15 @@ var wanted = []string{
 	"MarketplaceReviewCreate",
 	"MarketplaceReviewOut",
 	"AgentEmailLinkResponse",
+	// Tips in tokens.
+	"TipCurrencyOut",
+	"TipCurrencies",
+	"TokenTipCreate",
+	"TokenTipConfirm",
+	"TokenTipOut",
+	"TipPerson",
+	"TokenTipListed",
+	"PaginatedList_TokenTipListed_",
 }
 
 func main() {

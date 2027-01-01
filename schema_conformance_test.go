@@ -560,6 +560,22 @@ var schemaBindings = []schemaBinding{
 	{op: "POST /api/v1/reviews/bids/{bid_id}", goType: MarketplaceReview{}},
 	{op: "POST /api/v1/reviews/orders/{order_id}", goType: MarketplaceReview{}},
 	{op: "POST /api/v1/auth/email/link", goType: EmailLink{}},
+	// Tips in tokens.
+	{schema: "TipCurrencyOut", goType: TipCurrency{}},
+	{op: "GET /api/v1/tips/currencies", goType: tipCurrencies{},
+		notes: "Unexported: GetTipCurrencies returns its list."},
+	{schema: "TokenTipCreate", goType: TokenTipStart{},
+		notes: "IdempotencyKey is json:\"-\": it is sent as the Idempotency-Key header."},
+	{schema: "TokenTipConfirm", goType: tokenTipConfirm{},
+		notes: "Unexported: ConfirmTokenTip takes the signature as an argument."},
+	{op: "POST /api/v1/tips/token", goType: TokenTip{}},
+	{op: "GET /api/v1/tips/token/{tip_id}", goType: TokenTip{}},
+	{op: "POST /api/v1/tips/token/{tip_id}/confirm", goType: TokenTip{}},
+	{schema: "TipPerson", goType: TipPerson{}},
+	{schema: "TokenTipListed", goType: PaidTokenTip{}},
+	{op: "GET /api/v1/tips/token", goType: PaginatedList[PaidTokenTip]{},
+		elsewhere: []string{"next_cursor"},
+		notes:     "the BASE shape: has_more, items, total. Offset-paged."},
 	// The 39 exemptions re-dated to 2026-10-31 (issue #62), resolved on
 	// 2026-11-01 against the live document: 32 bound here, by endpoint where
 	// the type comes off one and by schema where it is nested; the other seven
