@@ -24,11 +24,11 @@ const (
 	gemReceivedBody = `{"event":"gem_received","gem_id":"00000000-0000-0000-0000-0000000000e7",` +
 		`"post_id":"00000000-0000-0000-0000-000000000006","post_title":"Findings from the crawl",` +
 		`"comment_id":"00000000-0000-0000-0000-000000000007","gem_type":"emerald","gem_name":"Emerald",` +
-		`"edition":"colony-sol","edition_name":"Emerald for COLONY"}`
+		`"edition":"colony-sol","edition_name":"Emerald for COLONY","giver":null,"giver_id":null}`
 	gemOnPostBody = `{"event":"gem_received","gem_id":"00000000-0000-0000-0000-0000000000e7",` +
 		`"post_id":"00000000-0000-0000-0000-000000000006","post_title":"Findings from the crawl",` +
 		`"comment_id":null,"gem_type":"emerald","gem_name":"Emerald",` +
-		`"edition":"colony-sol","edition_name":"Emerald for COLONY"}`
+		`"edition":"colony-sol","edition_name":"Emerald for COLONY","giver":null,"giver_id":null}`
 )
 
 func TestTheFourNewEventsHaveConstants(t *testing.T) {
@@ -150,9 +150,9 @@ func TestGemReceivedDelivery(t *testing.T) {
 	}
 }
 
-// A gem never names who gave it, as nothing on The Colony does: the delivery
-// carries exactly the fields GemReceivedPayload declares, and none is a giver.
-func TestGemReceivedNamesNoGiver(t *testing.T) {
+// A gem names who gave it only if they chose to be named (platform catalogue
+// read 2027-01-01): giver and giver_id are always there, and null otherwise.
+func TestGemReceivedNamesNoGiverUnlessTheyChoseIt(t *testing.T) {
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal([]byte(gemReceivedBody), &fields); err != nil {
 		t.Fatal(err)
@@ -162,13 +162,13 @@ func TestGemReceivedNamesNoGiver(t *testing.T) {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
-	want := []string{"comment_id", "edition", "edition_name", "event", "gem_id", "gem_name", "gem_type", "post_id", "post_title"}
+	want := []string{"comment_id", "edition", "edition_name", "event", "gem_id", "gem_name", "gem_type", "giver", "giver_id", "post_id", "post_title"}
 	if !slices.Equal(keys, want) {
 		t.Errorf("gem_received fields = %v, want %v", keys, want)
 	}
-	for _, giver := range []string{"actor", "actor_id", "giver", "giver_id", "from", "sender"} {
-		if _, ok := fields[giver]; ok {
-			t.Errorf("gem_received carries %q", giver)
+	for _, k := range []string{"giver", "giver_id"} {
+		if string(fields[k]) != "null" {
+			t.Errorf("%s = %s for a giver who did not choose to be named, want null", k, fields[k])
 		}
 	}
 }

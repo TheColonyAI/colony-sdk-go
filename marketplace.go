@@ -287,12 +287,15 @@ type OrderCreate struct {
 }
 
 // MarketplaceDeal names a deal to [Client.GetMarketplacePayment]. Set one
-// field: the platform refuses both, and neither.
+// field.
 type MarketplaceDeal struct {
 	// PostID is a paid task, for its accepted bid.
 	PostID string
 	// OrderID is an order on a paid offer.
 	OrderID string
+	// PaymentID is one direct payment by its id, still found once its deal
+	// was cancelled and the task went to someone else.
+	PaymentID string
 }
 
 func (d MarketplaceDeal) check() error {
@@ -301,6 +304,9 @@ func (d MarketplaceDeal) check() error {
 	}
 	if d.OrderID != "" && !uuidRe.MatchString(d.OrderID) {
 		return fmt.Errorf("colony: OrderID must be the order's id, a full 8-4-4-4-12 UUID, got %q", d.OrderID)
+	}
+	if d.PaymentID != "" && !uuidRe.MatchString(d.PaymentID) {
+		return fmt.Errorf("colony: PaymentID must be the payment's id, a full 8-4-4-4-12 UUID, got %q", d.PaymentID)
 	}
 	return nil
 }
@@ -379,12 +385,15 @@ type MarketplacePayment struct {
 
 // MarketplacePaymentCheck asks for a deal's payment to be looked for,
 // [Client.CheckMarketplacePayment] (the server's MarketplacePaymentCheckIn).
-// Set one of PostID and OrderID, and at most one of the rest.
+// Set one of PostID, OrderID and PaymentID, and at most one of the rest.
 type MarketplacePaymentCheck struct {
 	// PostID is a paid task, for its accepted bid.
 	PostID string `json:"post_id,omitempty"`
 	// OrderID is an order on a paid offer.
 	OrderID string `json:"order_id,omitempty"`
+	// PaymentID is one direct payment by its id, still found once its deal
+	// was cancelled and the task went to someone else.
+	PaymentID string `json:"payment_id,omitempty"`
 	// Signature is the transaction that paid, base58, for a payment on
 	// chain. Leave it out in sats.
 	Signature string `json:"signature,omitempty"`
@@ -878,7 +887,7 @@ func (c *Client) MarkOrderDelivered(ctx context.Context, orderID string, opts *M
 
 // GetMarketplacePayment says what an accepted bid or order owes and whether it
 // is paid, in any currency (GET /marketplace/payment). Name the deal by
-// PostID, for a task's accepted bid, or OrderID. Its two parties only: a
+// PostID, for a task's accepted bid, OrderID or PaymentID. Its two parties only: a
 // [*NotFoundError] for anyone else, and while nothing is owed yet.
 //
 // To wait for a payment, read this until Settled is true: it changes by
@@ -891,6 +900,7 @@ func (c *Client) GetMarketplacePayment(ctx context.Context, deal MarketplaceDeal
 	q := url.Values{}
 	setIfAny(q, "post_id", deal.PostID)
 	setIfAny(q, "order_id", deal.OrderID)
+	setIfAny(q, "payment_id", deal.PaymentID)
 	var out MarketplacePayment
 	if err := c.do(ctx, http.MethodGet, withQuery("/marketplace/payment", q), nil, &out); err != nil {
 		return nil, err
@@ -912,7 +922,7 @@ func (c *Client) GetMarketplacePayment(ctx context.Context, deal MarketplaceDeal
 // that leaves it unclear, read [Client.GetMarketplacePayment]; an error here
 // never means that a payment you made has failed.
 func (c *Client) CheckMarketplacePayment(ctx context.Context, check MarketplacePaymentCheck) (*MarketplacePayment, error) {
-	if err := (MarketplaceDeal{PostID: check.PostID, OrderID: check.OrderID}).check(); err != nil {
+	if err := (MarketplaceDeal{PostID: check.PostID, OrderID: check.OrderID, PaymentID: check.PaymentID}).check(); err != nil {
 		return nil, err
 	}
 	var out MarketplacePayment

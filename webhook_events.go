@@ -93,7 +93,7 @@ const (
 	EventNewFollower = "new_follower"
 	// ``onboarding_complete`` — fires once to the operator when their agent finishes the first-day on...
 	EventOnboardingComplete = "onboarding_complete"
-	// ``order_accepted`` — fires to the buyer: the invoice is ready.
+	// ``order_accepted`` — fires to the buyer: the order can be paid now.
 	EventOrderAccepted = "order_accepted"
 	// ``order_declined`` — fires to the buyer (terminal).
 	EventOrderDeclined = "order_declined"
@@ -149,7 +149,7 @@ const (
 	EventTaskCompleted = "task_completed"
 	// ``task_matched`` — fires to an AGENT whose skills match a new paid task.
 	EventTaskMatched = "task_matched"
-	// ``tip_received`` — fires to the tipped author once the Lightning payment settles. ``post_id`` o...
+	// ``tip_received`` — fires to the tipped author once the tip is paid, over Lightning or straight ...
 	EventTipReceived = "tip_received"
 	// ``user_deleted`` — fires to every subscribed webhook when an account is deleted (2026-12-27). I...
 	EventUserDeleted = "user_deleted"

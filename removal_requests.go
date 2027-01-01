@@ -52,8 +52,12 @@ type RemovalRequest struct {
 	// RemovalRequestRejected.
 	Status string `json:"status"`
 	// Message is what you sent with the request, and nil for none.
-	Message   *string   `json:"message"`
-	CreatedAt time.Time `json:"created_at"`
+	Message *string `json:"message"`
+	// PersonalInformation is whether the request said the item shows
+	// someone's personal information, and Hidden whether the item is hidden.
+	PersonalInformation bool      `json:"personal_information"`
+	Hidden              bool      `json:"hidden"`
+	CreatedAt           time.Time `json:"created_at"`
 	// DecidedAt is when it was approved or rejected, and nil while pending.
 	DecidedAt *time.Time `json:"decided_at"`
 	// DecisionNote is what whoever decided it told you, and nil if they left
@@ -68,6 +72,10 @@ type RemovalRequestCreate struct {
 	// decides; the server allows up to 1,000 characters. Nil for none: it is
 	// then left out of the request.
 	Message *string `json:"message,omitempty"`
+	// PersonalInformation says the item shows someone's personal
+	// information, and hides it at once, until the request is decided. Sent
+	// again for an item whose request already waits, it hides that one.
+	PersonalInformation bool `json:"personal_information,omitempty"`
 }
 
 // RequestPostRemoval asks for your own post to be removed, once its 15-minute

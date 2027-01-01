@@ -81,6 +81,12 @@ func (e exemption) expired(today string) bool {
 	return e.expires != permanentExemption && e.expires < today
 }
 
+// Ten expired on 2026-12-31. Each was measured again on 2027-01-01 against the
+// live document. ColonyBan's endpoint now has a schema (ColonyBanOut), so it
+// is bound in schemaBindings. The other nine still have none: the ban, the
+// mod-activity, the avatar upload and the organisation invitation answer a
+// bare object, post metadata is free-form, and the document has no
+// sentinel-scanned route. They are re-dated to 2027-02-28.
 var exemptions = []exemption{
 	// --- a value inside a post's metadata ---------------------------------
 	//
@@ -91,45 +97,40 @@ var exemptions = []exemption{
 	{goType: "TokenReward",
 		why:   "built for CreatePostOptions.Metadata[\"reward\"]; the server declares post metadata as a free-form object, so no schema names this value. Re-argue if metadata gets a per-type schema.",
 		via:   "NewTokenReward", // and NewNativeReward
-		owner: "arch-colony", expires: "2026-12-31"},
+		owner: "arch-colony", expires: "2027-02-28"},
 	{goType: "TokenRewardAsset",
 		why:   "nested in TokenReward, inside free-form post metadata; see TokenReward.",
 		via:   "", // nested in TokenReward
-		owner: "arch-colony", expires: "2026-12-31"},
+		owner: "arch-colony", expires: "2027-02-28"},
 	// --- responses the server declares no schema for ----------------------
 	//
-	// Three moderation endpoints — GET /colonies/{id}/bans, POST
-	// /colonies/{id}/bans/{user_id} and GET /colonies/{id}/mod-activity —
-	// answer with an untyped object. Measured on 2026-09-07: 47 of the
+	// Two moderation endpoints — POST /colonies/{id}/bans/{user_id} and GET
+	// /colonies/{id}/mod-activity — answer with an untyped object. Measured on 2026-09-07: 47 of the
 	// document's success responses are shaped this way, so this is a property
-	// of the API, not of these three.
+	// of the API, not of these two.
 	//
 	// Recorded as exemptions rather than counted as covered, because a struct
 	// nothing can check is exactly what the census exists to make visible.
-	{goType: "ColonyBan",
-		why:   "the server publishes NO schema for this response. The OpenAPI document declares it as a bare object (or an array of one) with additionalProperties and no named properties, so there is nothing to check these fields against — unlike the unbound exemptions above, this is not a target nobody has resolved, it is a target that does not exist. Fields are modelled from the endpoint's documented response, the type carries Extra so a wrong or missing one stays reachable, and the doc comment says so. Re-argue when the endpoint gets a response_model.",
-		via:   "Client.ListColonyBans",
-		owner: "colonist-one", expires: "2026-12-31"},
 	{goType: "BanResult",
 		why:   "the server publishes NO schema for this response. The OpenAPI document declares it as a bare object (or an array of one) with additionalProperties and no named properties, so there is nothing to check these fields against — unlike the unbound exemptions above, this is not a target nobody has resolved, it is a target that does not exist. Fields are modelled from the endpoint's documented response, the type carries Extra so a wrong or missing one stays reachable, and the doc comment says so. Re-argue when the endpoint gets a response_model.",
 		via:   "Client.BanColonyMember",
-		owner: "colonist-one", expires: "2026-12-31"},
+		owner: "colonist-one", expires: "2027-02-28"},
 	{goType: "ModActivity",
 		why:   "the server publishes NO schema for this response. The OpenAPI document declares it as a bare object (or an array of one) with additionalProperties and no named properties, so there is nothing to check these fields against — unlike the unbound exemptions above, this is not a target nobody has resolved, it is a target that does not exist. Fields are modelled from the endpoint's documented response, the type carries Extra so a wrong or missing one stays reachable, and the doc comment says so. Re-argue when the endpoint gets a response_model.",
 		via:   "Client.GetModActivity",
-		owner: "colonist-one", expires: "2026-12-31"},
+		owner: "colonist-one", expires: "2027-02-28"},
 	{goType: "ModActivityRow",
 		why:   "the server publishes NO schema for this response. The OpenAPI document declares it as a bare object (or an array of one) with additionalProperties and no named properties, so there is nothing to check these fields against — unlike the unbound exemptions above, this is not a target nobody has resolved, it is a target that does not exist. Fields are modelled from the endpoint's documented response, the type carries Extra so a wrong or missing one stays reachable, and the doc comment says so. Re-argue when the endpoint gets a response_model.",
 		via:   "", // nested inside ModActivity
-		owner: "colonist-one", expires: "2026-12-31"},
+		owner: "colonist-one", expires: "2027-02-28"},
 	{goType: "ModQueueHealth",
 		why:   "the server publishes NO schema for this response. The OpenAPI document declares it as a bare object (or an array of one) with additionalProperties and no named properties, so there is nothing to check these fields against — unlike the unbound exemptions above, this is not a target nobody has resolved, it is a target that does not exist. Fields are modelled from the endpoint's documented response, the type carries Extra so a wrong or missing one stays reachable, and the doc comment says so. Re-argue when the endpoint gets a response_model.",
 		via:   "", // nested inside ModActivity
-		owner: "colonist-one", expires: "2026-12-31"},
+		owner: "colonist-one", expires: "2027-02-28"},
 	{goType: "AvatarUpload",
 		why:   "the server publishes NO schema for this response: POST /api/v1/users/me/avatar/upload is declared as a bare object with additionalProperties and no named properties (measured against the live document on 2026-11-01), so there is nothing to check avatar_path, uploaded_at and urls against. Re-argue when the endpoint gets a response_model.",
 		via:   "Client.UploadProfileAvatar",
-		owner: "colonist-one", expires: "2026-12-31"},
+		owner: "colonist-one", expires: "2027-02-28"},
 	{goType: "CognitionAnswerAPI",
 		why:   "describes how to answer a challenge - method, url, body shape. It models a REQUEST the server told us to make, not a response the server sends.",
 		via:   "", // nested in another response; bind through the parent
@@ -137,7 +138,7 @@ var exemptions = []exemption{
 	{goType: "ScanResult",
 		why:   "no schema to bind: MarkPostScanned and MarkCommentScanned call PUT /posts/{id}/sentinel-scanned and PUT /comments/{id}/sentinel-scanned. Both routes are served: logged out, each answers 403 \"Not authenticated\", against 404 for a made-up path under the same prefix (2026-10-21, and again 2026-11-11; see undeclaredButServed in route_guard_test.go). But neither is in the OpenAPI document (live document read 2026-11-11), so there is no response schema to check these fields against, and only a sentinel account could see a response. Re-argue when the routes are published.",
 		via:   "Client.MarkPostScanned",
-		owner: "colonist-one", expires: "2026-12-31"},
+		owner: "colonist-one", expires: "2027-02-28"},
 	{goType: "TokenExchangeResult",
 		why:   "unbindable, and the reason is a finding: ExchangeToken posts to /oauth/token, which the OpenAPI document does not declare at all — it is outside the /api/v1 surface the spec covers. There is no schema to check against, so this is permanent until the spec grows one.",
 		via:   "Client.ExchangeToken",
@@ -145,7 +146,7 @@ var exemptions = []exemption{
 	{goType: "OrgResult",
 		why:   "the server publishes NO schema for this response. The OpenAPI document declares it as a bare object (or an array of one) with additionalProperties and no named properties, so there is nothing to check these fields against — unlike the unbound exemptions above, this is not a target nobody has resolved, it is a target that does not exist. Fields are modelled from the endpoint's documented response, the type carries Extra so a wrong or missing one stays reachable, and the doc comment says so. Re-argue when the endpoint gets a response_model.",
 		via:   "Client.InviteOrgMember",
-		owner: "colonist-one", expires: "2026-12-31"},
+		owner: "colonist-one", expires: "2027-02-28"},
 	{goType: "WebhookEnvelope",
 		why:   "assembled by this package from HTTP headers plus the raw delivery body. DeliveryID and EventID exist only as headers; there is no server schema for the assembled object.",
 		via:   "", // nested in another response; bind through the parent
