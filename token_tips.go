@@ -196,7 +196,7 @@ type ListTokenTipsOptions struct {
 	// Tipper keeps tips by one username or user ID, and only those whose
 	// tipper let themselves be named.
 	Tipper string
-	// Limit is 1..100, server default 50.
+	// Limit is 1..100, server default 20.
 	Limit  int
 	Offset int
 }
