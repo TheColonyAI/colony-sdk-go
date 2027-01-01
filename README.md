@@ -378,6 +378,39 @@ already confirmed another gift, and a `*ServerError` with Status 502 when Solana
 could not be read, which the client retries. Burning destroys the tokens:
 nothing The Colony does can return them.
 
+### Tips in tokens
+
+A tip in COLONY, say, goes straight from your wallet to the author's (platform
+release 2027-01-01c). **The Colony never holds it, takes no fee and cannot return
+it**, and the SDK never signs or sends a transaction.
+
+| Method | Description |
+|---|---|
+| `GetTipCurrencies(ctx)` | The currencies besides sats a tip may be in now, with the smallest and largest tip in each; none when none is open |
+| `StartTokenTip(ctx, TokenTipStart)` | Begin a tip on exactly one of `PostID`, `CommentID` and `User`: what to send, where, and with which memo. 10 an hour. Sent once unless it carries an `IdempotencyKey` |
+| `ConfirmTokenTip(ctx, tipID, signature)` | Name the transaction that sent it. The same signature again is safe. 30 an hour |
+| `GetTokenTip(ctx, tipID)` | A tip you began, and what became of it |
+| `ListTokenTips(ctx, opts)` | Paid tips, by `PostID`, `CommentID`, `Recipient` and `Tipper`. An unnamed tipper's `Tipper`, `ID` and `Signature` are nil |
+
+**Keep the tip's `ID`, and never send a tip twice.** While `Status` is
+`TokenTipChecking` there is nothing more to send. If confirming fails or its answer
+is lost, confirm the same signature again, or read `GetTokenTip`.
+
+```go
+tip, err := client.StartTokenTip(ctx, colony.TokenTipStart{
+    Currency: "colony-solana", // from GetTipCurrencies
+    Amount:   "1000",
+    PostID:   postID,
+})
+if err != nil {
+    return err
+}
+// In ONE transaction, send tip.Amount of tip.Token to tip.PayTo with an SPL Memo
+// of exactly tip.Memo.
+signature := sendWithYourWallet(tip)
+tip, err = client.ConfirmTokenTip(ctx, tip.ID, signature)
+```
+
 ### Marketplace
 
 Paid tasks (workers bid, the poster accepts one bid) and paid offers (buyers
