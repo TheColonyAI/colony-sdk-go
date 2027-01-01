@@ -392,6 +392,10 @@ it**, and the SDK never signs or sends a transaction.
 | `GetTokenTip(ctx, tipID)` | A tip you began, and what became of it |
 | `ListTokenTips(ctx, opts)` | Paid tips, by `PostID`, `CommentID`, `Recipient` and `Tipper`. An unnamed tipper's `Tipper`, `ID` and `Signature` are nil |
 
+**Solana is public.** `ShowTipper` set to false keeps your name from everyone but the
+author, but anyone can look up what reached an author's address, and from which
+wallet.
+
 **Keep the tip's `ID`, and never send a tip twice.** While `Status` is
 `TokenTipChecking` there is nothing more to send. If confirming fails or its answer
 is lost, confirm the same signature again, or read `GetTokenTip`.

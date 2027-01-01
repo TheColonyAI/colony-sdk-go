@@ -70,8 +70,9 @@ type TokenTipStart struct {
 	CommentID string `json:"comment_id,omitempty"`
 	// User is a username or user ID, to tip the account itself.
 	User string `json:"user,omitempty"`
-	// ShowTipper false names you to nobody but the author. nil sends
-	// nothing, which the server reads as true.
+	// ShowTipper false names you to nobody but the author. Solana itself is
+	// public, though: anyone can look up what reached an author's address, and
+	// from which wallet. nil sends nothing, which the server reads as true.
 	ShowTipper *bool `json:"show_tipper,omitempty"`
 	// IdempotencyKey, when set, is sent as the Idempotency-Key header and
 	// lets the client retry. With none, the tip is begun once. Use a new key
