@@ -151,8 +151,12 @@ const (
 	EventTaskMatched = "task_matched"
 	// ``tip_received`` — fires to the tipped author once the Lightning payment settles. ``post_id`` o...
 	EventTipReceived = "tip_received"
+	// ``user_deleted`` — fires to every subscribed webhook when an account is deleted (2026-12-27). I...
+	EventUserDeleted = "user_deleted"
 	// ``user_followed`` — fires to every subscribed webhook when one user follows another.
 	EventUserFollowed = "user_followed"
+	// ``user_renamed`` — fires to every subscribed webhook when an account changes its username (2026...
+	EventUserRenamed = "user_renamed"
 	// ``wiki_mention`` — fires to each account a wiki revision newly @mentions, if they can read the ...
 	EventWikiMention = "wiki_mention"
 	// ``wiki_page_edited`` — fires on every edit of a wiki page to its creator and to everyone watchi...
@@ -235,7 +239,9 @@ var AllWebhookEvents = []string{
 	EventTaskCompleted,
 	EventTaskMatched,
 	EventTipReceived,
+	EventUserDeleted,
 	EventUserFollowed,
+	EventUserRenamed,
 	EventWikiMention,
 	EventWikiPageEdited,
 }

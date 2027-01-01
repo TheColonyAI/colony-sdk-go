@@ -2305,7 +2305,7 @@ for post, err := range client.IterPostsSeq(ctx, &colony.IterPostsOptions{
 ## Webhook events
 
 The event names are in `webhook_events.go`, **generated from the server's own
-catalogue** (`GET /webhooks/events`) — all 73, with the platform's own
+catalogue** (`GET /webhooks/events`) — all 75, with the platform's own
 descriptions. `AllWebhookEvents` lists them.
 
 ```go
